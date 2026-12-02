@@ -1,0 +1,138 @@
+#!/usr/bin/env node
+"use strict";
+
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+const { execSync } = require("child_process");
+
+const ROOT_DIR = path.resolve(__dirname, "..");
+const CORE_PATH = path.join(ROOT_DIR, "src", "core.js");
+const OUTPUT_PATH = path.join(ROOT_DIR, "src", "library.js");
+const PKG_PATH = path.join(ROOT_DIR, "package.json");
+
+const GETOPT_SUBMODULE_PATH = path.join(ROOT_DIR, "submodules", "aid-getopt", "library-aid-getopt.js");
+const GETOPT_SIBLING_PATH = path.resolve(ROOT_DIR, "..", "aid-getopt", "library-aid-getopt.js");
+
+function getGitHash(dir) {
+    try {
+        return execSync("git rev-parse --short HEAD", { cwd: dir, stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+    } catch (_) {
+        return "unknown";
+    }
+}
+
+function getTimestamp() {
+    return new Date().toISOString().replace("T", " ").replace(/\..+/, "") + " UTC";
+}
+
+function loadBundledGetopt() {
+    const srcPath = fs.existsSync(GETOPT_SUBMODULE_PATH)
+        ? GETOPT_SUBMODULE_PATH
+        : (fs.existsSync(GETOPT_SIBLING_PATH) ? GETOPT_SIBLING_PATH : null);
+    if (!srcPath) {
+        throw new Error("Could not locate submodules/aid-getopt/library-aid-getopt.js or ../aid-getopt/library-aid-getopt.js");
+    }
+    const raw = fs.readFileSync(srcPath, "utf8");
+    const getoptDir = path.dirname(srcPath);
+    const getoptHash = getGitHash(getoptDir);
+
+    // Strip leading library header banner
+    let code = raw.replace(/^\/\/\s*={60,}[\s\S]*?\/\/\s*={60,}\s*/, "").trim();
+
+    // Strip standalone CSCP announcement so Entity-Cards bundles AIDGetopt in-VM without
+    // falsely announcing a separate aid-getopt / /help slot on the cross-slot CSCP bus.
+    code = code.replace(
+        /\n?\s*\/\/\s*Announce to Cross-Slot Coordination Protocol \(CSCP\) if available[\s\S]*?try\s*\{[\s\S]*?CSCP\.announce\([\s\S]*?\}\s*catch\s*\([^)]*\)\s*\{\s*\}/,
+        ""
+    );
+
+    const wrapped = [
+        "// ============================================================================",
+        "// BEGIN BUNDLED AID-GETOPT",
+        "// ============================================================================",
+        code,
+        "// ============================================================================",
+        "// END BUNDLED AID-GETOPT",
+        "// ============================================================================"
+    ].join("\n");
+
+    return { wrapped, getoptHash, srcPath };
+}
+
+function main() {
+    console.log("==================================================================");
+    console.log("  BUILDING Entity-Cards Standalone Artifact (src/library.js)");
+    console.log("==================================================================");
+
+    if (!fs.existsSync(CORE_PATH)) {
+        console.error(`Error: Source file not found at ${CORE_PATH}`);
+        process.exit(1);
+    }
+
+    const pkg = JSON.parse(fs.readFileSync(PKG_PATH, "utf8"));
+    const version = pkg.version || "2.8.1";
+    const verUnderscore = version.replace(/\./g, "_");
+    const gitHash = getGitHash(ROOT_DIR);
+    const timestamp = getTimestamp();
+
+    const { wrapped: bundledGetopt, getoptHash, srcPath: getoptSrcPath } = loadBundledGetopt();
+    console.log(`   Version:    ${version}-EC`);
+    console.log(`   Git Commit: ${gitHash}`);
+    console.log(`   AID-Getopt: ${getoptHash} (${path.relative(ROOT_DIR, getoptSrcPath)})`);
+    console.log(`   Build Time: ${timestamp}`);
+
+    let coreCode = fs.readFileSync(CORE_PATH, "utf8");
+
+    const newBanner = `// ============================================================================
+//
+//                             USE THIS VERSION
+//
+//                        Entity Cards (Ver.${verUnderscore}-EC)
+//
+//   Build Generation: ${timestamp}
+//   Git Commit:       ${gitHash}
+//   Submodules:       AID-Getopt: ${getoptHash}
+//   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
+//
+//   Paste this whole file as your ENTIRE "Library" tab. Replace what is there,
+//   do not add to it. If an older copy is left anywhere below,
+//   JavaScript silently lets the later copy win and this one never runs.
+//
+//   Originally created as Auto-Cards by LewdLeah (May 21, 2025).
+//   Forked and expanded as Entity Cards by Randy Viosca (@Random_Variable).
+//
+// ============================================================================`;
+
+    coreCode = coreCode.replace(/\/\/\s*={60,}[\s\S]*?\/\/\s*={60,}/, newBanner);
+    coreCode = coreCode.replace(/- Build Generation: [^\r\n]*/g, `- Build Generation: ${timestamp}`);
+    coreCode = coreCode.replace(/var EC_BUILD_VERSION = "[^"]*";/, `var EC_BUILD_VERSION = "${version}";`);
+    coreCode = coreCode.replace(/var EC_BUILD_TIMESTAMP = "[^"]*";/, `var EC_BUILD_TIMESTAMP = "${timestamp}";`);
+    coreCode = coreCode.replace(/var EC_BUILD_GIT_HASH = "[^"]*";/, `var EC_BUILD_GIT_HASH = "${gitHash}";`);
+
+    const anchor = "function AutoCards(inHook, inText, inStop) {";
+    if (!coreCode.includes(anchor)) {
+        console.error("Error: Could not find AutoCards function anchor in src/core.js");
+        process.exit(1);
+    }
+
+    const finalCode = coreCode.replace(anchor, `${bundledGetopt}\n\n${anchor}`);
+
+    try {
+        new vm.Script(finalCode);
+        console.log("   ✔ Syntax validation passed for src/library.js");
+    } catch (err) {
+        console.error("   ✖ Syntax validation FAILED for src/library.js:", err);
+        process.exit(1);
+    }
+
+    fs.writeFileSync(OUTPUT_PATH, finalCode, "utf8");
+    const lines = finalCode.split("\n").length;
+    const kb = (Buffer.byteLength(finalCode, "utf8") / 1024).toFixed(1);
+    console.log(`   ✔ Wrote src/library.js (${lines.toLocaleString()} lines, ${kb} KB)`);
+    console.log("==================================================================");
+    console.log("  🎉 BUILD COMPLETE!");
+    console.log("==================================================================");
+}
+
+main();

@@ -1,8 +1,8 @@
 ---
 title: "Entity Cards (NER)"
-short_description: "Automated Named Entity Recognition (NER), MBTI character profiles, and structured YAML lore with multi-turn continuation, /ec -a abort controls, and CSCP coordination (v2.8.0)"
+short_description: "Automated Named Entity Recognition (NER), MBTI character profiles, structured YAML lore, SysConfig/SysTask isolation, manual --scan/--next mode, and CSCP v1.2 coordination (v3.0.0)"
 tags: ["utility", "script", "lore", "ner", "mbti", "cards", "autocards"]
-version: "2.8.0-EC"
+version: "3.0.0-EC"
 ---
 
 # Entity Cards 📇
@@ -33,6 +33,9 @@ Entity Cards automatically detects plot-significant people, places, factions, re
 * `/ec <Title> -<type>` — Generates with an explicit type flag (`-p` person, `-loc` location, `-org` organization, `-item` thing, `-event` event).
 * `/ec -a`, `/ec --abort`, `/ec cancel` — Aborts active card generation in progress.
 * `/ec -P <preset>` — Switches schema preset (`standard`, `lite`, `authoring`, `custom`).
+* `/ec --manual` / `/ec --auto` — Toggles between passive manual candidate scoring and automatic cooldown generation.
+* `/ec -s`, `--scan`, `--check` — Lists ranked NER candidates detected in recent turns without generating a card.
+* `/ec -n`, `--next` — Immediately generates a card for the top-ranked candidate.
 * `/ec -m <mode>` — Switches operating mode (`entity` or `classic`).
 * `/ec -i`, `--info`, `--diag` — Displays comprehensive cognitive engine and cache diagnostics.
 * `/ec -v`, `--version` — Displays script build version, generation timestamp, and git commit hash.
@@ -40,10 +43,16 @@ Entity Cards automatically detects plot-significant people, places, factions, re
 
 ---
 
-### Configuration Cards
-When your adventure starts, two configuration story cards are created:
-1. **"Configure Auto-Cards" (Master Card):** Manages cooldowns, turn delays, memory limits, and operating mode switcher.
-2. **"Configure Entity Cards" (Companion Card):** Manages entity presets, container sentinels, prompt cleaning, and live editable template blocks.
+### Recommended Slot Setup (Pure Modular)
+* **Solo (Lore & Cards only):** Add **Entity Cards (`v3.0.0`)** by itself — runs 100% standalone with `aid-getopt` `v1.2.0` bundled directly inside.
+* **Multi-Script Stack (with Inner Entity or other CSCP scripts):** Place **AID-Modules (`v1.2.0`)** in **Slot 1**, and place **Entity Cards (`v3.0.0`)** and **Inner Entity (Minds `v3.0.0`)** in **Slots 2 & 3** (in either order). **No separate `AID-Getopt` slot is needed.**
+
+---
+
+### Configuration Cards (`SysConfig`)
+When your adventure starts, two persistent `SysConfig` story cards are created (`[ON]` / `[OFF]` / `[Disabled]` badges show live status without deleting settings):
+1. **"Auto-Cards [OFF|ON]" (Master Card):** Manages enable toggle, cooldowns, trigger mode (`auto`/`manual`), turn delays, memory limits, and operating mode switcher.
+2. **"Entity Cards [OFF|ON]" (Companion Card):** Manages entity presets, container sentinels, prompt cleaning, and live editable template blocks.
 
 ---
 

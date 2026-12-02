@@ -100,33 +100,33 @@ const ecCode = fs.readFileSync(LIB_PATH, "utf8");
 }
 
 // ----------------------------------------------------------------------------
-// Test 2: Upstream Bundled Engine detected by Standalone Entity-Cards
+// Test 2: Upstream Card Engine Slot detected by Standalone Entity-Cards
 // ----------------------------------------------------------------------------
 {
     const { sandbox, ctx, cards } = createMockAIDContext();
 
-    // Simulate upstream All-in-One having loaded first in Slot 1
-    sandbox._AID_BUNDLED_EC = true;
-    const mockBundledEngine = function(hook, text, stop) {
+    // Simulate an upstream Entity-Cards / card engine slot having loaded first in Slot 1
+    sandbox._AID_STANDALONE_EC = true;
+    const mockUpstreamEngine = function(hook, text, stop) {
         if (hook === "context") return [text, stop];
         return text;
     };
-    sandbox._AID_ACTIVE_CARD_ENGINE_INSTANCE = mockBundledEngine;
-    sandbox.AutoCards = mockBundledEngine;
+    sandbox._AID_ACTIVE_CARD_ENGINE_INSTANCE = mockUpstreamEngine;
+    sandbox.AutoCards = mockUpstreamEngine;
 
     // Slot 2: Standalone Entity-Cards loads
     vm.runInContext(ecCode, ctx);
 
-    // Assert standalone yielded to bundled engine
+    // Assert downstream standalone yielded to upstream engine
     assert.strictEqual(sandbox._AID_DOUBLE_ENGINE_DETECTED, true, "Double engine must be flagged");
     assert.strictEqual(sandbox.state._aid_double_engine_detected, true, "Double engine must be flagged in state");
-    assert.strictEqual(sandbox.AutoCards, mockBundledEngine, "Bundled engine must NOT be overwritten by downstream standalone");
+    assert.strictEqual(sandbox.AutoCards, mockUpstreamEngine, "Upstream engine must NOT be overwritten by downstream standalone");
 
     // The downstream standalone instance must be bypassed
-    const standaloneInstance = sandbox._AID_ACTIVE_CARD_ENGINE_INSTANCE; // still mockBundled
-    assert.strictEqual(standaloneInstance, mockBundledEngine);
+    const activeInstance = sandbox._AID_ACTIVE_CARD_ENGINE_INSTANCE;
+    assert.strictEqual(activeInstance, mockUpstreamEngine);
 
-    console.log("   ✔ Test 2 passed: Standalone yields cleanly to upstream bundled engine");
+    console.log("   ✔ Test 2 passed: Downstream Standalone yields cleanly to upstream card engine");
 }
 
 // ----------------------------------------------------------------------------

@@ -156,6 +156,122 @@ console.log("\n--- Part 3: Capability Collision Yielding to Upstream Slot ---");
     console.log("   ✔ Downstream Entity-Cards detected collision via CSCP, yielded gracefully, and bypassed context");
 }
 
+// ----------------------------------------------------------------------------
+// Test 4: CSCP v1.2 Turn Arbitration Across Multi-VM DLL Clients
+// ----------------------------------------------------------------------------
+console.log("\n--- Part 4: CSCP v1.2 Turn Arbitration Across Multi-VM DLL Clients ---");
+{
+    const sharedCards = [];
+    const sharedInfo = { actionCount: 10 };
+    const sharedHistory = [{ text: "Molly entered the tavern.", type: "story" }];
+    const slot1State = {}; // AID-Modules
+    const slot2State = {}; // Entity-Cards (Standalone)
+    const slot3State = {}; // Downstream peer DLL client
+
+    const aidModulesCode = fs.readFileSync(aidModulesLibPath, "utf8");
+    const loaderCode = fs.readFileSync(path.resolve(__dirname, "../../aid-modules/library-cscp-loader.js"), "utf8");
+
+    // Step 1: /ec -v claims cmd === "/ec" and avoids fake "aid-getopt" collision
+    {
+        const s1 = createSlotVM(sharedCards, sharedInfo, sharedHistory, slot1State);
+        vm.runInContext(aidModulesCode, s1.ctx);
+        s1.sandbox.AID.hook("input", "/ec -v");
+
+        const s2 = createSlotVM(sharedCards, sharedInfo, sharedHistory, slot2State);
+        vm.runInContext(ecCode, s2.ctx);
+        s2.sandbox.AutoCards("input", "/ec -v");
+
+        const s3 = createSlotVM(sharedCards, sharedInfo, sharedHistory, slot3State);
+        vm.runInContext(loaderCode, s3.ctx);
+        const c3 = s3.sandbox.loadCSCP();
+        c3.announce({ name: "peer-mod", version: "1.0.0", provides: ["peer-mod"] }, { phase: "input" });
+        const cmd = c3.getCommand();
+        assert(cmd && cmd.cmd === "/ec" && cmd.moduleName === "entity-cards", "Expected /ec command lock in CSCP packet");
+        assert.strictEqual(c3.isForeignCommand(undefined, "peer-mod"), true, "Downstream peer must see /ec command lock as foreign");
+
+        const pkt = c3.read();
+        assert.strictEqual(pkt.collisions.some(c => c.capability === "aid-getopt"), false, "Bundled aid-getopt must NOT create fake cross-slot CSCP collision");
+    }
+
+    // Step 2: Manual /ec -p Molly claims card-generation priority 20; /ec -a clears task lock
+    {
+        sharedInfo.actionCount = 11;
+        const s1 = createSlotVM(sharedCards, sharedInfo, sharedHistory, slot1State);
+        vm.runInContext(aidModulesCode, s1.ctx);
+        s1.sandbox.AID.hook("input", "/ec -p Molly");
+
+        const s2 = createSlotVM(sharedCards, sharedInfo, sharedHistory, slot2State);
+        vm.runInContext(ecCode, s2.ctx);
+        s2.sandbox.AutoCards("input", "/ec -p Molly");
+
+        const s3 = createSlotVM(sharedCards, sharedInfo, sharedHistory, slot3State);
+        vm.runInContext(loaderCode, s3.ctx);
+        const c3 = s3.sandbox.loadCSCP();
+        c3.announce({ name: "peer-mod", version: "1.0.0", provides: ["peer-mod"] }, { phase: "input" });
+        const tsk = c3.getTask();
+        assert(tsk && tsk.task === "card-generation" && tsk.priority === 20, "Manual /ec -p Molly must claim priority 20 card-generation lock");
+        assert.strictEqual(c3.isForeignTask(undefined, "peer-mod"), true, "Peer must see card-generation lock as foreign");
+
+        // Abort clears the task lock on the next turn
+        sharedInfo.actionCount = 12;
+        const s1Abort = createSlotVM(sharedCards, sharedInfo, sharedHistory, slot1State);
+        vm.runInContext(aidModulesCode, s1Abort.ctx);
+        s1Abort.sandbox.AID.hook("input", "/ec -a");
+
+        const s2Abort = createSlotVM(sharedCards, sharedInfo, sharedHistory, slot2State);
+        vm.runInContext(ecCode, s2Abort.ctx);
+        s2Abort.sandbox.AutoCards("input", "/ec -a");
+
+        const s3Check = createSlotVM(sharedCards, sharedInfo, sharedHistory, slot3State);
+        vm.runInContext(loaderCode, s3Check.ctx);
+        assert.strictEqual(s3Check.sandbox.loadCSCP().getTask(), null, "/ec -a must clear active CSCP task lock");
+    }
+
+    // Step 3: Upstream foreign task / command forces Entity-Cards to defer spontaneous gen & preserve output
+    {
+        sharedInfo.actionCount = 13;
+        const s1 = createSlotVM(sharedCards, sharedInfo, sharedHistory, slot1State);
+        vm.runInContext(aidModulesCode, s1.ctx);
+        s1.sandbox.AID.hook("context", "Turn 13", false);
+
+        // Warm EC config & set doAC = true, cooldown = 0 with a candidate
+        const s2Warm = createSlotVM(sharedCards, sharedInfo, sharedHistory, slot2State);
+        vm.runInContext(ecCode, s2Warm.ctx);
+        s2Warm.sandbox.AutoCards("input", "/ec");
+        s2Warm.sandbox.AutoCards("context", "Warmup context", false);
+        assert.strictEqual(slot2State.AutoCards.config.doAC, true);
+        slot2State.AutoCards.generation.cooldown = 0;
+        slot2State.AutoCards.database.titles.candidates.push(["Garrick", 1, 2]);
+        slot2State.AutoCards.generation.workpiece = {};
+        slot2State.AutoCards.generation.pending = [];
+
+        // Turn 14: Upstream peer claims task at priority 10 before Entity-Cards runs context
+        sharedInfo.actionCount = 14;
+        const s1T14 = createSlotVM(sharedCards, sharedInfo, sharedHistory, slot1State);
+        vm.runInContext(aidModulesCode, s1T14.ctx);
+        s1T14.sandbox.AID.hook("context", "Turn 14", false);
+
+        const s3Peer = createSlotVM(sharedCards, sharedInfo, sharedHistory, slot3State);
+        vm.runInContext(loaderCode, s3Peer.ctx);
+        const c3 = s3Peer.sandbox.loadCSCP();
+        c3.announce({ name: "peer-mod", version: "1.0.0", provides: ["peer-mod"] }, { phase: "context" });
+        const peerClaim = c3.claimTask("npc-thought", { moduleName: "peer-mod", priority: 10 });
+        assert.strictEqual(peerClaim.granted, true);
+
+        const s2Ctx = createSlotVM(sharedCards, sharedInfo, sharedHistory, slot2State);
+        vm.runInContext(ecCode, s2Ctx.ctx);
+        s2Ctx.sandbox.AutoCards("context", "Recent Story:\nGarrick spoke.", false);
+        assert.strictEqual(slot2State.AutoCards.generation.workpiece.title, undefined, "Entity-Cards must defer spontaneous gen when upstream peer holds task lock");
+
+        const s2Out = createSlotVM(sharedCards, sharedInfo, sharedHistory, slot2State);
+        vm.runInContext(ecCode, s2Out.ctx);
+        const peerText = "Some peer output untouched";
+        assert.strictEqual(s2Out.sandbox.AutoCards("output", peerText), peerText, "Entity-Cards must leave output untouched when foreign task lock is active");
+    }
+
+    console.log("   ✔ CSCP v1.2 Turn Arbitration (/ec cmd, card-generation prio 20, /ec -a clear, foreign yield, zero fake aid-getopt collision) verified");
+}
+
 console.log("\n==================================================================");
 console.log("  🎉 ALL Entity-Cards CSCP TESTS PASSED (100% SUCCESS)");
 console.log("==================================================================");

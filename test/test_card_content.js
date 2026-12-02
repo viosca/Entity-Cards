@@ -1,0 +1,579 @@
+#!/usr/bin/env node
+"use strict";
+
+const fs = require("fs");
+const vm = require("vm");
+const path = require("path");
+const assert = require("assert");
+
+console.log("\n==================================================================");
+console.log("  TEST SUITE: Card Content Integrity, SysConfig/SysTask & Manual Mode");
+console.log("==================================================================");
+
+const libraryPath = path.join(__dirname, "..", "src", "library.js");
+const libraryCode = fs.readFileSync(libraryPath, "utf8");
+
+function createEnv() {
+    const cards = [];
+    const logs = [];
+    const sandbox = {
+        history: [
+            { text: "You arrive in the neon-lit streets of Neo Tokyo.", type: "story" }
+        ],
+        storyCards: cards,
+        info: {
+            actionCount: 1,
+            useCacheEfficient: false,
+            storyModel: { name: "WizardLM-2", version: "8x22B" }
+        },
+        state: {},
+        text: "",
+        stop: false,
+        console: console,
+        log: function(...args) { logs.push(args.join(" ")); },
+        addStoryCard(...args) {
+            let card = (args.length === 1)
+                ? { title: args[0], entry: "", keys: "", type: "class", description: "" }
+                : { keys: args[0], entry: args[1], type: args[2], title: args[3], description: args[4] };
+            cards.push(card);
+            return card;
+        },
+        removeStoryCard(index) {
+            cards.splice(index, 1);
+        }
+    };
+    sandbox.globalThis = sandbox;
+    const ctx = vm.createContext(sandbox);
+    vm.runInContext(libraryCode, ctx);
+    function callHook(hook, inputText, stopFlag = false) {
+        sandbox.text = inputText;
+        sandbox.stop = stopFlag;
+        const res = sandbox.AutoCards(hook, inputText, stopFlag);
+        if (hook === "context" && Array.isArray(res)) {
+            sandbox.text = res[0];
+            sandbox.stop = res[1];
+        } else if (typeof res === "string") {
+            sandbox.text = res;
+        }
+        return res;
+    }
+    return { sandbox, ctx, cards, logs, callHook };
+}
+
+// Test 1: Verify prompt lead-in ends with primed entity sentinel
+{
+    const { sandbox, callHook } = createEnv();
+    callHook("input", "/ec Neo Tokyo -loc");
+    sandbox.history.push({ text: "/ec Neo Tokyo -loc", type: "do" });
+
+    sandbox.info.maxChars = 4000;
+    callHook("context", "World Lore:\nRecent Story:\nYou arrive in Neo Tokyo.\n> /ec Neo Tokyo -loc", false);
+    callHook("output", "");
+
+    // Turn 2: Continue
+    sandbox.info.actionCount = 2;
+    sandbox.history.push({ text: "", type: "continue" });
+    callHook("input", "");
+    callHook("context", "World Lore:\nRecent Story:\nYou arrive in Neo Tokyo.\n", false);
+
+    const promptSent = sandbox.text;
+    assert(promptSent.includes("ENTITY_BEGIN"), "Prompt must contain ENTITY_BEGIN");
+    assert(promptSent.includes("entity: Neo Tokyo"), "Prompt must contain entity: Neo Tokyo");
+    assert(promptSent.includes("type: Location"), "Prompt must contain type: Location");
+    assert(promptSent.trimEnd().endsWith("type: Location"), "Prompt must end with primed entity block to prevent story continuation");
+    console.log("   ✔ Test 1 passed: Prompt ends with primed entity schema lead-in");
+}
+
+// Test 2: AI tries to generate story prose - must be discarded and NOT pollute card
+{
+    const { sandbox, callHook } = createEnv();
+    sandbox.history.push({ text: "/ec Neo Tokyo -loc", type: "do" });
+    callHook("input", "/ec Neo Tokyo -loc");
+
+    sandbox.info.maxChars = 4000;
+    callHook("context", "World Lore:\nRecent Story:\nYou arrive in Neo Tokyo.\n> /ec Neo Tokyo -loc", false);
+    callHook("output", "");
+
+    // Turn 2: Player clicks continue, but AI model hallucinates story prose
+    sandbox.info.actionCount = 2;
+    sandbox.history.push({ text: "", type: "continue" });
+    callHook("input", "");
+    sandbox.info.maxChars = 4000;
+    callHook("context", "World Lore:\nRecent Story:\nYou arrive in Neo Tokyo.\n", false);
+
+    const storyProse = '"Look out!" screams a stranger as an aerial speeder swerves past. The rain slicks the pavement.';
+    callHook("output", storyProse);
+
+    const wp = sandbox.state.AutoCards.generation.workpiece;
+    assert(!wp.entry.includes("Look out!"), "Workpiece must not absorb narrative dialogue/story prose");
+    assert(!wp.entry.includes("screams a stranger"), "Workpiece must not absorb narrative prose");
+    console.log("   ✔ Test 2 passed: Narrative story prose was rejected and discarded");
+}
+
+// Test 3: AI outputs YAML cleanly - card is successfully created with YAML content
+{
+    const { sandbox, cards, callHook } = createEnv();
+    sandbox.history.push({ text: "/ec Neo Tokyo -loc", type: "do" });
+    callHook("input", "/ec Neo Tokyo -loc");
+
+    sandbox.info.maxChars = 4000;
+    callHook("context", "World Lore:\nRecent Story:\nYou arrive in Neo Tokyo.\n> /ec Neo Tokyo -loc", false);
+    callHook("output", "");
+
+    // Turn 2: Continue
+    sandbox.info.actionCount = 2;
+    sandbox.history.push({ text: "", type: "continue" });
+    callHook("input", "");
+    sandbox.info.maxChars = 4000;
+    callHook("context", "World Lore:\nRecent Story:\nYou arrive in Neo Tokyo.\n", false);
+
+    callHook("output", `category: Megacity
+atmosphere: Rainy cyberpunk sprawl
+key_locations:
+- Shinjuku Sector: Nightlife district
+- Orbital Spire: Megacorp headquarters
+connections: Neutral ground for syndicates
+description: The neon-soaked capital of the Pacific Rim.
+ENTITY_END`);
+
+    const card = cards.find(c => c.title === "Neo Tokyo");
+    assert(card, "Neo Tokyo card must be created in storyCards");
+    assert.strictEqual(card.type, "Location", "Card type must be Location");
+    assert(card.entry.includes("entity: Neo Tokyo"), "Card entry must contain entity title");
+    assert(card.entry.includes("type: Location"), "Card entry must contain entity type");
+    assert(card.entry.includes("category: Megacity"), "Card entry must contain YAML fields");
+    assert(card.entry.includes("description: The neon-soaked capital"), "Card entry must contain description");
+    assert(!card.entry.includes("You arrive in the neon-lit"), "Card entry must NOT contain the story text");
+    console.log("   ✔ Test 3 passed: Card contains structured YAML and zero story prose");
+}
+
+// Test 4: AI outputs YAML with duplicate sentinels - deduplicated cleanly
+{
+    const { sandbox, cards, callHook } = createEnv();
+    sandbox.history.push({ text: "/ec Neo Tokyo -loc", type: "do" });
+    callHook("input", "/ec Neo Tokyo -loc");
+
+    sandbox.info.maxChars = 4000;
+    callHook("context", "World Lore:\nRecent Story:\nYou arrive in Neo Tokyo.\n> /ec Neo Tokyo -loc", false);
+    callHook("output", "");
+
+    // Turn 2: Continue
+    sandbox.info.actionCount = 2;
+    sandbox.history.push({ text: "", type: "continue" });
+    callHook("input", "");
+    sandbox.info.maxChars = 4000;
+    callHook("context", "World Lore:\nRecent Story:\nYou arrive in Neo Tokyo.\n", false);
+
+    callHook("output", `ENTITY_BEGIN
+entity: Neo Tokyo
+type: Location
+category: Megacity
+atmosphere: Dense neon fog
+description: The cybernetic center of the world.
+ENTITY_END`);
+
+    const card = cards.find(c => c.title === "Neo Tokyo");
+    assert(card, "Card must be created");
+    assert(!card.entry.includes("ENTITY_BEGIN"), "ENTITY_BEGIN sentinel must be stripped");
+    assert(!card.entry.includes("ENTITY_END"), "ENTITY_END sentinel must be stripped");
+    const matches = card.entry.match(/entity:\s*Neo Tokyo/gi) || [];
+    assert.strictEqual(matches.length, 1, "entity: Neo Tokyo must occur exactly once");
+    console.log("   ✔ Test 4 passed: Duplicate sentinels and entity headers handled cleanly");
+}
+
+// Test 5: Optimize Context routes EC prompt via SysTask card, deactivates Inner Entity Task Card,
+// preserves same-line ENTITY_END, and deactivates Task Card immediately upon completion
+{
+    const { sandbox, cards, callHook } = createEnv();
+    sandbox.info.useCacheEfficient = true;
+    sandbox.info.maxChars = 8000;
+
+    // Seed an active Inner Entity Task card (from external Inner-Entity slot)
+    const thoughtCard = {
+        type: "SysTask",
+        title: "Inner Entity Task — do not edit",
+        keys: "the,a,an,Karane",
+        entry: "// Inner Self 3.0.0\n## 1) THOUGHT-WRITING FORMAT\n...",
+        description: "Active thought"
+    };
+    cards.push(thoughtCard);
+
+    sandbox.history.push({ text: "/ec Neo Tokyo -loc", type: "do" });
+    callHook("input", "/ec Neo Tokyo -loc");
+    callHook("context", "World Lore:\nRecent Story:\nYou arrive in Neo Tokyo. Karane checks her cyberdeck.\n> /ec Neo Tokyo -loc", false);
+    callHook("output", "");
+
+    // Continue turn -> generation fires
+    sandbox.info.actionCount = 2;
+    sandbox.history.push({ text: "", type: "continue" });
+    callHook("input", "");
+    const originalStoryContext = "World Lore:\nRecent Story:\nYou arrive in the neon-lit streets of Neo Tokyo. Karane checks her cyberdeck.\n";
+    callHook("context", originalStoryContext, false);
+
+    const acTaskCard = cards.find(c => c.title === "Auto-Cards Task — do not edit");
+    assert(acTaskCard, "Auto-Cards Task card must be created when useCacheEfficient === true");
+    assert.strictEqual(acTaskCard.type, "SysTask", "OC Task Card must have type SysTask");
+    assert(acTaskCard.keys.length > 0, "OC Task Card must have active trigger keys");
+    assert(acTaskCard.entry.startsWith("// Auto-Cards OC"), "OC Task Card must carry generic Auto-Cards OC header stamp");
+    assert(acTaskCard.entry.includes("<SYSTEM>") && acTaskCard.entry.trimEnd().endsWith("</SYSTEM>"),
+        "OC Task Card must have intact <SYSTEM>...</SYSTEM> tags without truncation");
+    assert(acTaskCard.entry.includes("Target Entity Type: Location"), "OC Task Card must narrow to Location schema");
+    assert(acTaskCard.entry.includes("ENTITY_BEGIN") && acTaskCard.entry.includes("ENTITY_END"),
+        "OC Task Card must include sentinels");
+
+    const lowerCtx = originalStoryContext.toLowerCase();
+    const matchedKeys = acTaskCard.keys.split(",").filter(k => k && lowerCtx.includes(k.trim().toLowerCase()));
+    assert(matchedKeys.length >= 3, `OC Task Card keys must match story context (matched: ${matchedKeys.join(", ")})`);
+
+    // Inner Entity Thought Task Card MUST be deactivated so it cannot collide with card generation!
+    assert.strictEqual(thoughtCard.keys, "", "Inner Entity Thought Task Card keys MUST be cleared during EC generation");
+    assert.strictEqual(thoughtCard.entry, "", "Inner Entity Thought Task Card entry MUST be cleared during EC generation");
+
+    callHook("output", `ENTITY_BEGIN
+entity: Neo Tokyo
+type: Location
+category: Cyberpunk Megacity
+atmosphere: Perpetual acid rain and holographic billboards
+key_locations:
+- Shinjuku Neon Ward: Mercenary hub
+connections: Controlled by rival zaibatsu syndicates
+description: A sprawling neon megacity where syndicates rule from orbital spires. ENTITY_END`);
+
+    const created = cards.find(c => c.title === "Neo Tokyo");
+    assert(created, "Neo Tokyo card must be created under Optimize Context");
+    assert(created.entry.includes("description: A sprawling neon megacity where syndicates rule from orbital spires."),
+        "Same-line ENTITY_END must NOT erase the description line!");
+    assert(!created.entry.includes("ENTITY_END"), "ENTITY_END must be stripped");
+
+    assert.strictEqual(acTaskCard.keys, "", "Auto-Cards OC Task Card keys must be cleared immediately on completion");
+    assert.strictEqual(acTaskCard.entry, "", "Auto-Cards OC Task Card entry must be cleared immediately on completion");
+    console.log("   ✔ Test 5 passed: Optimize Context routes prompt via SysTask card, deactivates Thought Card, and preserves same-line ENTITY_END");
+}
+
+// Test 6: Optimize Context multi-branch classification preserves full untruncated JellyFish schemas across ALL presets
+{
+    for (const preset of ["standard", "lite", "authoring"]) {
+        const { sandbox, ctx, cards, callHook } = createEnv();
+        sandbox.info.useCacheEfficient = true;
+        sandbox.info.maxChars = 8000;
+
+        vm.runInContext("EntityCards().API.toggle(true);", ctx);
+        callHook("context", "World Lore:\nRecent Story:\nThe Obsidian Rose Syndicate rules the docks.", false);
+        callHook("output", "The rain falls.");
+
+        const ecCfg = cards.find(c => c.type === "SysConfig" && c.title.startsWith("Entity Cards"));
+        assert(ecCfg, "Entity Cards SysConfig card must exist immediately");
+        assert.strictEqual(ecCfg.title, "Entity Cards [ON]");
+        ecCfg.entry = ecCfg.entry
+            .replace(/Auto-select preset by model:\s*true/i, "Auto-select preset by model: false")
+            .replace(/Active Preset:\s*\w+/i, "Active Preset: " + preset);
+
+        // Request untyped /ec card
+        sandbox.info.actionCount = 2;
+        sandbox.history.push({ text: "/ec The Obsidian Rose Syndicate", type: "do" });
+        callHook("input", "/ec The Obsidian Rose Syndicate");
+        callHook("context", "World Lore:\nRecent Story:\nThe Obsidian Rose Syndicate rules the docks.\n> /ec The Obsidian Rose Syndicate", false);
+        callHook("output", "");
+
+        const acTaskCard = cards.find(c => c.title === "Auto-Cards Task — do not edit");
+        assert(acTaskCard && acTaskCard.entry.length > 0, `OC Task Card must be active for preset=${preset}`);
+        assert.strictEqual(acTaskCard.type, "SysTask");
+        if (preset === "standard" || preset === "authoring") {
+            assert(acTaskCard.entry.length > 2000,
+                `Full untruncated ${preset} multi-branch prompt must NOT be sliced at 2000 chars (got ${acTaskCard.entry.length})`);
+        }
+        assert(acTaskCard.entry.trimEnd().endsWith("</SYSTEM>"),
+            `OC Task Card for preset=${preset} must end cleanly with </SYSTEM>`);
+        assert(acTaskCard.entry.includes("if (entityType is 'Person')") && acTaskCard.entry.includes("else if (entityType is 'Organization')"),
+            `OC Task Card for preset=${preset} must preserve exact JellyFish multi-type branches`);
+    }
+    console.log("   ✔ Test 6 passed: Multi-branch Optimize Context prompts preserve full untruncated JellyFish schemas across standard, lite, and authoring presets");
+}
+
+// Test 7: Optimize Context multi-turn continuation & toggling Optimize Context OFF cleans up Task Card
+{
+    const { sandbox, cards, callHook } = createEnv();
+    sandbox.info.useCacheEfficient = true;
+    sandbox.info.maxChars = 8000;
+
+    sandbox.history.push({ text: "/ec Neo Tokyo -loc", type: "do" });
+    callHook("input", "/ec Neo Tokyo -loc");
+    callHook("context", "World Lore:\nRecent Story:\nYou arrive in Neo Tokyo.\n> /ec Neo Tokyo -loc", false);
+    callHook("output", "");
+
+    // Turn 2: Continue -> AI outputs partial YAML WITHOUT ENTITY_END
+    sandbox.info.actionCount = 2;
+    sandbox.history.push({ text: "", type: "continue" });
+    callHook("input", "");
+    callHook("context", "World Lore:\nRecent Story:\nYou arrive in Neo Tokyo.\n", false);
+
+    callHook("output", `ENTITY_BEGIN
+entity: Neo Tokyo
+type: Location
+category: Megacity
+atmosphere: Perpetual neon haze blankets the lower wards.`);
+
+    // Turn 3: Continue -> verify OC Task Card includes previously generated fields inside <SYSTEM>
+    sandbox.info.actionCount = 3;
+    sandbox.history.push({ text: "", type: "continue" });
+    callHook("input", "");
+    callHook("context", "World Lore:\nRecent Story:\nYou arrive in Neo Tokyo.\n", false);
+
+    const acTaskCard = cards.find(c => c.title === "Auto-Cards Task — do not edit");
+    assert(acTaskCard.entry.includes("Complete or continue this entry"), "Turn 2+ OC Task Card must include continuation header");
+    assert(acTaskCard.entry.includes("category: Megacity"), "Turn 2+ OC Task Card must include previously generated fields");
+    assert(acTaskCard.entry.trimEnd().endsWith("</SYSTEM>"), "Continuation OC Task Card must close </SYSTEM>");
+
+    // Toggle Optimize Context OFF -> OC Task Card must deactivate
+    sandbox.info.useCacheEfficient = false;
+    callHook("context", "World Lore:\nRecent Story:\nYou arrive in Neo Tokyo.\n", false);
+    assert.strictEqual(acTaskCard.keys, "", "Toggling useCacheEfficient=false must clear OC Task Card keys");
+    assert.strictEqual(acTaskCard.entry, "", "Toggling useCacheEfficient=false must clear OC Task Card entry");
+    console.log("   ✔ Test 7 passed: Multi-turn OC continuation & toggling Optimize Context OFF verified");
+}
+
+// Test 8: Classic mode (/ec -m classic) routes Classic Auto-Cards prompt via SysTask card under Optimize Context
+{
+    const { sandbox, cards, callHook } = createEnv();
+    sandbox.info.useCacheEfficient = true;
+    sandbox.info.maxChars = 8000;
+    sandbox.history = [
+        { text: "The long journey across the northern wastes begins.", type: "story" },
+        { text: "You enter the ancient citadel of Valdris.", type: "story" }
+    ];
+
+    callHook("input", "/ec -m classic");
+    callHook("context", "World Lore:\nRecent Story:\nYou enter the ancient citadel of Valdris.", false);
+    callHook("output", "");
+
+    const ecCfg = cards.find(c => c.type === "SysConfig" && c.title.startsWith("Entity Cards"));
+    assert(ecCfg && ecCfg.title === "Entity Cards [OFF]", "In classic mode, Entity Cards companion card stays [OFF] and preserved");
+
+    sandbox.info.actionCount = 2;
+    sandbox.history.push({ text: "/ac Valdris", type: "do" });
+    callHook("input", "/ac Valdris");
+    callHook("context", "World Lore:\nRecent Story:\nYou enter the ancient citadel of Valdris.\n> /ac Valdris", false);
+    callHook("output", "");
+
+    sandbox.info.actionCount = 3;
+    sandbox.history.push({ text: "", type: "continue" });
+    callHook("input", "");
+    callHook("context", "World Lore:\nRecent Story:\nYou enter the ancient citadel of Valdris.\n", false);
+
+    const taskCard = cards.find(c => c.title === "Auto-Cards Task — do not edit");
+    assert(taskCard && taskCard.type === "SysTask" && taskCard.keys.length > 0, "Classic mode must activate Auto-Cards Task card under Optimize Context");
+    assert(taskCard.entry.startsWith("// Auto-Cards OC") && taskCard.entry.includes("Valdris") && taskCard.entry.includes("<SYSTEM>"),
+        "Classic Task Card must carry the Valdris generation prompt");
+    console.log("   ✔ Test 8 passed: Classic mode routes Classic Auto-Cards prompt via SysTask card under Optimize Context");
+}
+
+// Test 9: /ec Molly -p and prefix flags (-p Molly) parse cleanly across AI Dungeon Say/Do/Story modes
+{
+    const cases = [
+        { input: '\n> You say, "/ec Molly -p."\n', expectedTitle: "Molly", expectedType: "Person" },
+        { input: '\n> You say, “/ec Molly -p!”\n', expectedTitle: "Molly", expectedType: "Person" },
+        { input: '\n> You /ec Molly -p.\n', expectedTitle: "Molly", expectedType: "Person" },
+        { input: '/ec "Molly" -p', expectedTitle: "Molly", expectedType: "Person" },
+        { input: '/ec Molly –p', expectedTitle: "Molly", expectedType: "Person" },
+        { input: '/ec Molly —person.', expectedTitle: "Molly", expectedType: "Person" },
+        { input: '/ec -loc Neo-Tokyo', expectedTitle: "Neo-Tokyo", expectedType: "Location" },
+        { input: '/ec -p Molly', expectedTitle: "Molly", expectedType: "Person" },
+        { input: '/ec --person Molly', expectedTitle: "Molly", expectedType: "Person" },
+        { input: '/ec -who Molly', expectedTitle: "Molly", expectedType: "Person" },
+        { input: '/ec -t Excalibur', expectedTitle: "Excalibur", expectedType: "Thing" },
+        { input: '\n> Joe says, "/ec -p Molly."\n', expectedTitle: "Molly", expectedType: "Person" },
+        { input: '[AI: polish] Author as Joe says, “/ec -loc Citadel!”', expectedTitle: "Citadel", expectedType: "Location" },
+        { input: 'Joe says, "/ec -o Arasaka / Cyberpunk Megacorp."', expectedTitle: "Arasaka", expectedType: "Organization" },
+        { input: 'Joe says, "/ec -p Molly." and winks.', expectedTitle: "Molly", expectedType: "Person" },
+        { input: '/ec Spider-Man', expectedTitle: "Spider-Man", expectedType: null }
+    ];
+
+    for (const tc of cases) {
+        const { sandbox, callHook } = createEnv();
+        sandbox.history.push({ text: tc.input, type: "say" });
+        callHook("input", tc.input);
+
+        const pending = sandbox.state.AutoCards?.generation?.pending || [];
+        assert.strictEqual(pending.length, 1, `Expected 1 pending card for input ${JSON.stringify(tc.input)}`);
+        assert.strictEqual(pending[0].title, tc.expectedTitle,
+            `Input ${JSON.stringify(tc.input)} produced title ${JSON.stringify(pending[0].title)} instead of ${JSON.stringify(tc.expectedTitle)}`);
+        assert.strictEqual(pending[0].explicitType, tc.expectedType,
+            `Input ${JSON.stringify(tc.input)} produced explicitType ${JSON.stringify(pending[0].explicitType)} instead of ${JSON.stringify(tc.expectedType)}`);
+    }
+    console.log("   ✔ Test 9 passed: /ec Molly -p and all Say/Do/quote/dash/prefix variants parse cleanly without creating 'Molly -P'");
+}
+
+// Test 10: Verify Person schema includes mbti field
+{
+    const { sandbox, callHook } = createEnv();
+    sandbox.history.push({ text: "/ec Molly -p", type: "do" });
+    callHook("input", "/ec Molly -p");
+
+    const pending = sandbox.state.AutoCards?.generation?.pending || [];
+    assert.strictEqual(pending.length, 1);
+    const wp = pending[0];
+    assert.strictEqual(wp.title, "Molly");
+    assert.strictEqual(wp.explicitType, "Person");
+    assert(wp.prompt.includes("mbti:"), "Pruned Person prompt must include 'mbti:' field");
+    console.log("   ✔ Test 10 passed: Person schema includes mbti field");
+}
+
+// Test 11: Persistent SysConfig cards (4A): both Auto-Cards [OFF] and Entity Cards [OFF] on Turn 1,
+// in-place toggling [OFF] <-> [ON] preserving custom settings & prompts
+{
+    const { sandbox, cards, callHook } = createEnv();
+    callHook("context", "World Lore:\nRecent Story:\nYou enter the guild hall.", false);
+    callHook("output", "The fire crackles.");
+
+    const acCard = cards.find(c => c.type === "SysConfig" && c.title.startsWith("Auto-Cards"));
+    const ecCard = cards.find(c => c.type === "SysConfig" && c.title.startsWith("Entity Cards"));
+    assert(acCard && ecCard, "Turn 1 must create BOTH Auto-Cards and Entity Cards SysConfig cards");
+    assert.strictEqual(acCard.title, "Auto-Cards [OFF]");
+    assert.strictEqual(ecCard.title, "Entity Cards [OFF]");
+    assert(acCard.entry.includes("> Enable Auto-Cards: false"), "Must show Enable Auto-Cards: false (no double-negative)");
+    assert(!acCard.entry.includes("Disable Auto-Cards"), "Must not contain legacy Disable Auto-Cards wording");
+    assert(acCard.entry.includes("> Card creation trigger: auto"), "Must show Card creation trigger: auto");
+
+    // Pre-edit custom setting while [OFF] + flip Enable Auto-Cards -> true
+    acCard.entry = acCard.entry
+        .replace("> Enable Auto-Cards: false", "> Enable Auto-Cards: true")
+        .replace("> Minimum turns cooldown for new cards: 28", "> Minimum turns cooldown for new cards: 12");
+    sandbox.info.actionCount = 2;
+    callHook("context", "World Lore:\nRecent Story:\nYou order ale.", false);
+    callHook("output", "The innkeeper pours a mug.");
+
+    assert.strictEqual(sandbox.state.AutoCards.config.doAC, true);
+    assert.strictEqual(sandbox.state.AutoCards.config.addCardCooldown, 12);
+    assert.strictEqual(acCard.title, "Auto-Cards [ON]");
+    assert.strictEqual(ecCard.title, "Entity Cards [ON]");
+    assert.strictEqual(cards.filter(c => c.type === "SysConfig").length, 2, "Must never duplicate SysConfig cards on enable");
+
+    // Disable in-place -> both cards preserved with [OFF] badge and cooldown=12 preserved
+    acCard.entry = acCard.entry.replace("> Enable Auto-Cards: true", "> Enable Auto-Cards: false");
+    sandbox.info.actionCount = 3;
+    callHook("context", "World Lore:\nRecent Story:\nYou rest.", false);
+    callHook("output", "Silence falls.");
+
+    assert.strictEqual(sandbox.state.AutoCards.config.doAC, false);
+    assert.strictEqual(sandbox.state.AutoCards.config.addCardCooldown, 12, "Custom cooldown must survive disable");
+    assert.strictEqual(acCard.title, "Auto-Cards [OFF]");
+    assert.strictEqual(ecCard.title, "Entity Cards [OFF]");
+    assert.strictEqual(cards.filter(c => c.type === "SysConfig").length, 2, "Neither SysConfig card may be deleted on disable");
+    console.log("   ✔ Test 11 passed: Persistent SysConfig cards & in-place [OFF] <-> [ON] toggle preserve all settings");
+}
+
+// Test 12: UI Card Duplication cleanup, lore collision guard, and 6B deleted-card auto-respawn
+{
+    const { sandbox, cards, callHook } = createEnv();
+    callHook("context", "Story begins.", false);
+    callHook("output", "Opening.");
+
+    const acCard = cards.find(c => c.type === "SysConfig" && c.title.startsWith("Auto-Cards"));
+    acCard.entry = acCard.entry
+        .replace("> Enable Auto-Cards: false", "> Enable Auto-Cards: true")
+        .replace("> Minimum turns cooldown for new cards: 28", "> Minimum turns cooldown for new cards: 19");
+    sandbox.info.actionCount = 2;
+    callHook("context", "Story turn 2.", false);
+    callHook("output", "Turn 2.");
+
+    // Add a fake same-name Lore Card ("Organization" type) + simulate UI "Duplicate Card" of Auto-Cards [ON]
+    const loreCard = {
+        type: "Organization",
+        title: "Auto-Cards",
+        keys: "auto-cards,guild",
+        entry: "A merchant cartel specializing in printed tarot.",
+        description: ""
+    };
+    cards.push(loreCard);
+    cards.push({ ...acCard }); // exact duplicate
+
+    sandbox.info.actionCount = 3;
+    callHook("context", "Story turn 3.", false);
+    callHook("output", "Turn 3.");
+
+    assert.strictEqual(cards.filter(c => c.type === "SysConfig" && c.title.startsWith("Auto-Cards")).length, 1,
+        "UI duplicate Auto-Cards [ON] must be auto-deleted");
+    assert.strictEqual(cards.includes(loreCard), true, "Same-name Organization lore card must NOT be deleted or overwritten");
+    assert.strictEqual(loreCard.title, "Auto-Cards");
+    assert.strictEqual(loreCard.type, "Organization");
+
+    // Test 6B: Player accidentally deletes Auto-Cards [ON] -> next turn auto-respawns it from state.AutoCards with cooldown=19
+    const acIdx = cards.findIndex(c => c.type === "SysConfig" && c.title.startsWith("Auto-Cards"));
+    cards.splice(acIdx, 1);
+    sandbox.info.actionCount = 4;
+    callHook("context", "Story turn 4.", false);
+    callHook("output", "Turn 4.");
+
+    const respawned = cards.find(c => c.type === "SysConfig" && c.title.startsWith("Auto-Cards"));
+    assert(respawned, "6B: Deleted SysConfig card must auto-respawn on next turn");
+    assert.strictEqual(respawned.title, "Auto-Cards [ON]");
+    assert(respawned.entry.includes("> Minimum turns cooldown for new cards: 19"), "6B: Respawned card must retain settings from state");
+    console.log("   ✔ Test 12 passed: UI duplicate cleanup, lore collision guard, and 6B auto-respawn verified");
+}
+
+// Test 13: Manual Card Creation Trigger mode (--manual / --scan / --next)
+{
+    const { sandbox, cards, callHook } = createEnv();
+    sandbox.info.maxChars = 16000;
+
+    // Enable Entity Cards in manual trigger mode
+    callHook("input", "/ec --manual");
+    const manualOut = callHook("output", "");
+    assert(manualOut.includes("/EC trigger -> Card creation trigger set to: manual"), `Expected trigger msg, got: ${manualOut}`);
+
+    // Enable Auto-Cards via SysConfig card
+    sandbox.info.actionCount = 2;
+    callHook("context", "World Lore:\nRecent Story:\nOpening.", false);
+    callHook("output", "Done.");
+    const acCard = cards.find(c => c.type === "SysConfig" && c.title.startsWith("Auto-Cards"));
+    assert(acCard.entry.includes("> Card creation trigger: manual"), "SysConfig card must reflect manual trigger");
+    acCard.entry = acCard.entry.replace("> Enable Auto-Cards: false", "> Enable Auto-Cards: true");
+    sandbox.info.actionCount = 3;
+    callHook("context", "World Lore:\nRecent Story:\nOpening.", false);
+    callHook("output", "Done.");
+
+    // Seed candidate & force cooldown = 0 -> in manual mode, spontaneous generation MUST NOT fire!
+    sandbox.state.AutoCards.generation.cooldown = 0;
+    sandbox.state.AutoCards.database.titles.candidates.push(["Admiral Vance", 1, 2, 3]);
+
+    sandbox.info.actionCount = 4;
+    callHook("input", "I look around the bridge.");
+    callHook("context", "World Lore:\nRecent Story:\nAdmiral Vance reviewed the star charts carefully.", false);
+    assert.strictEqual(Object.keys(sandbox.state.AutoCards.generation.workpiece).length, 0,
+        "Manual trigger mode must NOT hijack story turns even when cooldown === 0 and candidates exist");
+    const storyOut = callHook("output", "The viewport flickered with distant stars.");
+    assert(storyOut.includes("viewport flickered"), "Normal story output must pass through untouched in manual mode");
+
+    // Run /ec --scan (-s): must list Admiral Vance cleanly without triggering generation
+    sandbox.info.actionCount = 5;
+    callHook("input", "/ec --scan");
+    callHook("context", "World Lore:\nRecent Story:\nThe viewport flickered.", false);
+    const scanOut = callHook("output", "");
+    assert(scanOut.includes("/EC scan -> Status: Enabled | Trigger: manual"), `Expected scan header, got: ${scanOut}`);
+    assert(scanOut.includes("Admiral Vance"), `Expected Admiral Vance in --scan output, got: ${scanOut}`);
+    assert(scanOut.includes("mentions: 3"), `Expected mentions count in --scan output, got: ${scanOut}`);
+    assert.strictEqual(sandbox.state.AutoCards.generation.pending.length, 0, "--scan must be read-only");
+
+    // Run /ec --next (-n): must queue Admiral Vance immediately
+    sandbox.info.actionCount = 6;
+    sandbox.history.push({ text: "/ec --next", type: "do" });
+    callHook("input", "/ec --next");
+    assert.strictEqual(sandbox.state.AutoCards.generation.pending.length, 1, "--next must queue top candidate");
+    assert.strictEqual(sandbox.state.AutoCards.generation.pending[0].title, "Admiral Vance");
+    callHook("context", "World Lore:\nRecent Story:\nAdmiral Vance reviewed the star charts.\n> /ec --next", false);
+    assert.strictEqual(sandbox.state.AutoCards.generation.workpiece.title, "Admiral Vance",
+        "--next must launch generation of top candidate on demand");
+
+    // Switch back to --auto -> spontaneous generation fires again
+    sandbox.state.AutoCards.generation.workpiece = {};
+    sandbox.state.AutoCards.generation.pending = [];
+    sandbox.info.actionCount = 7;
+    callHook("input", "/ec --auto");
+    const autoOut = callHook("output", "");
+    assert(autoOut.includes("/EC trigger -> Card creation trigger set to: auto"));
+    console.log("   ✔ Test 13 passed: Manual trigger mode (--manual), /ec --scan, /ec --next, and --auto verified");
+}
+
+console.log("\n==================================================================");
+console.log("  🎉 ALL 13 ENTITY-CARDS CONTENT & SYSCONFIG TESTS PASSED (100%)");
+console.log("==================================================================\n");

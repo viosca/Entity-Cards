@@ -39,10 +39,12 @@ You can switch between **Entity Cards** mode (structured YAML) and **Classic Aut
   * **Lite:** Ultra-compact schemas (~380 characters) designed for lightweight 8B models (Fable, Muse, Wayfarer Small).
   * **Authoring:** Narrative-focused keys (Role, Secrets, Scene Dynamics) for story writers and scenario creators.
   * **Custom:** Automatically activated if you customize any template block inside your companion card.
-* **Two-Card Clean Architecture:** Configuration is cleanly separated into two cards:
-  * **"Configure Auto-Cards" (Master):** Manages cooldowns, turn delays, memory limits, and operating mode switcher (~18 lines).
-  * **"Configure Entity Cards" (Companion):** Displays entity status, active presets, container sentinels, and live editable template blocks.
-* **Card Persistence Guarantee:** When switched to Classic Auto-Cards mode, your `Configure Entity Cards` companion card is never deleted—it is safely preserved and marked Inactive. Switching back restores your settings immediately.
+* **Clean `SysConfig` & `SysTask` Cards (v3.0.0):** Isolates controller and task cards from your narrative lore tabs (`System Modules [ON]`/`SysTask` handle bus/task state separately):
+  * **`"Auto-Cards [OFF|ON]"` (`SysConfig`):** Persistent master engine toggle, cooldowns, manual/auto trigger mode, memory limits, and operating mode switcher (settings preserved in-place when toggled off).
+  * **`"Entity Cards [OFF|ON]"` (`SysConfig`):** Persistent companion card for presets, `Status: Active/Inactive`, and live editable template blocks (auto-respawns from saved state if deleted mid-adventure).
+  * **`"Auto-Cards Task — do not edit"` (`SysTask`):** Transient task card kept out of lore tabs.
+* **Manual Trigger Mode (`--manual`, `/ec --scan`, `/ec --next`):** Run passive candidate scanning and memory updates without automatic mid-story card generation, inspect ranked candidates anytime with `/ec --scan`, and generate the top pick on demand with `/ec --next`.
+* **Self-Contained Parser:** `aid-getopt` (`v1.2.0`) is bundled directly inside `src/library.js` — no separate `AID-Getopt` slot is required in Script Manager.
 * **Single-Branch Token Optimization:** Explicit entity commands isolate only the matching schema branch, cutting prompt tokens by ~75–80% and preventing the AI from confusing people with locations.
 * **Dialogue & Flame Menu Robustness:** Commands work seamlessly in Do or Story mode, or spoken naturally in Say mode dialogue (e.g. `> You say, "/ec -p Molly."` or 3rd-person flame text like `Joe says, "/ec -loc Citadel!"`). Punctuation and quotes are stripped automatically.
 * **Resilient Parsing & Fence Stripping:** Automatically strips markdown code fences (```yaml, ```, '''yaml) and cleans up em-dash bullets for pristine story cards.
@@ -115,6 +117,14 @@ When using `/ec <Title> -<type>` or `/ec -<type> <Title>`, you can use any of th
   Activates the narrative **Authoring** preset (secrets, motives, scene dynamics).
 * `/ec -P custom` *(or `/ec --preset custom`)*  
   Activates the **Custom** preset using your live edited templates.
+* `/ec --manual` / `/ec --auto` *(or `/ec --trigger <auto|manual>`)*  
+  Toggles between passive manual candidate scoring and automatic cooldown generation.
+* `/ec -s`, `--scan`, `--check`  
+  Lists ranked NER candidates detected in recent turns without generating a card.
+* `/ec -n`, `--next`  
+  Immediately generates a card for the highest-ranked detected candidate (bypasses cooldown).
+* `/ec -a`, `--abort`, `cancel`  
+  Terminates active card generation or memory compression in progress and resets cooldowns.
 * `/ec --header <text>`  
   Sets a custom context header replacing "World Lore:" (e.g. `/ec --header "Codex Entities:"`).
 * `/ec -i` *(or `/ec --info`, `/ec --diag`)*  
@@ -132,13 +142,15 @@ When using `/ec <Title> -<type>` or `/ec -<type> <Title>`, you can use any of th
 
 ---
 
-## In-Game Configuration Cards
+## In-Game Configuration Cards (`SysConfig`)
 
-When your adventure starts, two configuration story cards are created:
+When your adventure starts, two persistent `SysConfig` story cards are created (`[ON]` / `[OFF]` / `[Disabled]` badges show live status without deleting settings):
 
-### 1. "Configure Auto-Cards" (Master Card)
-Pinned near the top of your story cards list, this card manages core engine parameters:
+### 1. `"Auto-Cards [OFF|ON]"` (`type: "SysConfig"`)
+Pinned near the top of your `SysConfig` category, this card manages core engine parameters:
+* **Enable Auto-Cards:** Master `true`/`false` toggle preserving settings in-place.
 * **Operating Mode:** Toggle between `Entity Cards` and `Classic Auto-Cards`.
+* **Card Creation Trigger:** Toggle between `auto` and `manual` (`/ec --scan` & `/ec --next`).
 * **Minimum turns cooldown for new cards:** Progression turns between automatic generations (default: `28`).
 * **Maximum entry length for new cards:** Maximum character limit (`700` in Entity mode, `600` in Classic mode).
 * **Pin this config card near the top:** Keeps your settings cards easily accessible.
@@ -147,9 +159,9 @@ Pinned near the top of your story cards list, this card manages core engine para
 * **Manual commands bypass title filters:** Allows explicit `/ec` commands to generate common cities or short names (default: `true`).
 * **Filter common entities from auto-detection:** Controls whether background detection ignores common real-world countries and planets (default: `true`).
 
-### 2. "Configure Entity Cards" (Companion Card)
+### 2. `"Entity Cards [OFF|ON]"` (`type: "SysConfig"`)
 Dedicated to Named Entity Recognition and prompt customization:
-* **Status:** Displays `Active` (in Entity Cards mode) or `Inactive` (when in Classic mode).
+* **Status:** Displays `Active` (in Entity Cards mode) or `Inactive` (when disabled or in Classic mode).
 * **Active Preset:** Displays `Standard`, `Lite`, `Authoring`, or `Custom`.
 * **Auto-select preset by model:** Automatically adapts schema complexity based on your active AI Dungeon model.
 * **Context Header:** The custom text replacing `"World Lore:"` in context (default: `"Named Entities (NER):"`).

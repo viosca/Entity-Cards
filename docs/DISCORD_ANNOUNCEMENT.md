@@ -6,102 +6,76 @@
 
 ## Part 1: Thread Reply (Post This as a New Reply in Your Existing Thread)
 
-*Character count: ~1,580 characters (Discord limit: 2,000)*
-
 ```markdown
-📇 **Entity Cards v2.8.0 Release: Abort Controls, Smarter Continuation & CSCP Coordination**
+📇 **Entity Cards v3.0.0-EC Release: Clean `SysConfig` Tabs, Manual Mode (`--scan`/`--next`), Bundled Getopt & CSCP v1.2**
 
-A major update is live for **Entity Cards** (v2.8.0-EC), extending LewdLeah's Auto-Cards with structured Named Entity Recognition (NER) and 4-letter MBTI profiles!
+A major **v3.0.0-EC** update is live for **Entity Cards**, extending LewdLeah's Auto-Cards with structured Named Entity Recognition (NER) and 4-letter MBTI profiles!
 
-### 🌟 What's New in v2.8.0-EC:
-• **Card Abort Controls:** Cancel active card generations at any time by typing `/ec -a`, `/ec --abort`, or `/ec cancel`.
-• **Prompt Preservation (`cleanPromptOnCardGen`):** When manually generating a card, your story prompt is now safely preserved instead of being cleared.
-• **Toast Notifications (`progressDisplay`):** Multi-turn card progress can now display as a clean status toast (`state.message`) without cluttering narrative text lines.
-• **Specific Rejection Diagnostics:** Descriptive feedback if a title is already queued, too short, or lacks story context.
-• **Cross-Slot Coordination (CSCP):** Coordinates with downstream scripts (like Inner-Entity) to suppress background NPC thoughts during card compilation, preventing corrupted story cards!
-• **100-Token Slider Calibrated:** Dense 5-type YAML schemas with 4-letter **MBTI** profiles designed to fit under AI Dungeon's default 100-token slider.
+### 🌟 What's New in v3.0.0-EC:
+• **Clean `SysConfig` & `SysTask` Categories:** System cards live in their own `SysConfig` (`Auto-Cards [OFF|ON]`, `Entity Cards [OFF|ON]`) and `SysTask` (`Auto-Cards Task — do not edit`) tabs—keeping `Person`/`Location`/`Organization`/`Thing`/`Event` tabs 100% pure lore!
+• **Persistent Card State & `6B` Auto-Respawn:** Disabling keeps your settings and custom templates in place (no more confusing card-swapping or double negatives), `[ON]`/`[OFF]`/`[Disabled]` badges show live status at a glance, and deleting a config card mid-game auto-respawns it from saved state.
+• **Manual Card Trigger Mode (`--manual`):** Pause automatic mid-story card creation while keeping passive scanning/memory active, inspect ranked candidates with `/ec --scan`, and generate the top pick on demand with `/ec --next`!
+• **Zero Extra Slots Needed (`AID-Getopt` Bundled):** `aid-getopt` `v1.2.0` (`ungetopt`) is now built directly into `Entity Cards`—fixing bundled flags like `/ec -vh` and eliminating the need for an `AID-Getopt` Script Manager slot!
+• **CSCP v1.2 Turn Locks & Wild-Script Defense:** Coordinates cleanly with `AID-Modules` (`v1.2.0`) & `Inner Entity` (`v3.0.0`), and respects upstream third-party `stop` flags.
 
 ### 🎮 Quick Commands:
-• `/ec <Title> -<type>` — Generate with explicit type (`-p`, `-loc`, `-org`, `-item`, `-event`).
-• `/ec -a` — Abort active card generation.
-• `/ec -P <preset>` — Switch schema preset (`standard`, `lite`, `authoring`, `custom`).
-• `/ec -i` — Full cognitive engine and cache diagnostics.
+• `/ec --manual`, `/ec --scan`, `/ec --next` — Manual mode & candidate queue
+• `/ec <Title> -<type>` — Typed card generation (`-p`, `-loc`, `-org`, `-item`, `-event`)
+• `/ec -a` — Abort active generation cleanly
 
-🔗 **GitHub Repository:**
-https://github.com/viosca/Entity-Cards
+🔗 **GitHub:** https://github.com/viosca/Entity-Cards
 ```
 
 ---
 
 ## Part 2: Improved Original Post (OP) for the Thread
 
-*Character count: ~1,960 characters (Discord limit: 2,000)*
-
 ```markdown
-📇 **[RELEASE] Entity Cards (NER) v2.8.0 — Automated Named Entity Recognition & Living World Lore**
+📇 **[RELEASE] Entity Cards (NER) v3.0.0 — Automated Named Entity Recognition & Living World Lore**
 *An extension of LewdLeah's legendary Auto-Cards engine ❤️ by Randy Viosca (@Random_Variable)*
 
-**Entity Cards** extends Auto-Cards with structured Named Entity Recognition (NER), 4-letter MBTI profiles, calibrated YAML schemas, and cross-slot coordination!
+**Entity Cards (`v3.0.0-EC`)** extends Auto-Cards with structured Named Entity Recognition (NER), 4-letter MBTI profiles, calibrated YAML schemas, clean `SysConfig`/`SysTask` card isolation, and CSCP v1.2 multi-slot coordination!
 
 🌟 **Key Capabilities:**
-• **5 Typed Entity Schemas:** Indexes **Person** (with 4-letter MBTI), **Location**, **Organization**, **Thing**, and **Event**.
-• **MBTI Psychological Grounding:** Packs behavioral depth and dialogue consistency into 4 to 8 tokens.
-• **100-Token Slider Calibrated:** Schemas complete in a single turn (~94 tokens) under AID's default response slider.
-• **Abort Controls & Diagnostics:** Cancel active card generations anytime with `/ec -a` (or `/ec cancel`), with clear feedback for queued or invalid titles.
-• **Prompt Preservation & Toasts:** Set `cleanPromptOnCardGen` to keep story prompts intact, and `progressDisplay: toast` to show progress without cluttering story text.
-• **Cross-Slot Coordination (CSCP):** Suppresses background NPC thoughts (like Inner-Entity) during card compilation, preventing corrupted story cards!
-• **Two-Card Configuration:** Master *Configure Auto-Cards* card for cooldowns + Companion *Configure Entity Cards* card for live editable templates.
-• **100% Backward Compatible:** Switch back to Classic Auto-Cards prose mode anytime via `/ec -m classic`.
+• **5 Typed Entity Schemas + MBTI:** Indexes **Person** (with 4-letter MBTI), **Location**, **Organization**, **Thing**, and **Event** (~94 tokens).
+• **Clean `SysConfig` / `SysTask` Tabs:** Controller cards (`Auto-Cards [OFF|ON]`, `Entity Cards [OFF|ON]`) stay tucked in `SysConfig`, preserve settings when off, auto-respawn if deleted, and never clutter your lore tabs.
+• **Manual or Auto Creation:** Generate automatically on cooldown, or use `--manual` + `/ec --scan` + `/ec --next` to approve candidates on demand!
+• **Bundled `aid-getopt` (`v1.2.0`) — No Extra Slot Needed:** Works **100% Solo (1 slot)** with full flag bundling (`-vh`) and Say-mode unwrapping, or stack with **AID-Modules (`Slot 1`)** + **Inner Entity (`Slot 3`)** in Script Manager.
+• **Abort Controls & Diagnostics:** Cancel anytime with `/ec -a`; inspect engine/slot state with `/ec -i`.
+• **Classic Mode Compatible:** Toggle to LewdLeah's classic prose Auto-Cards anytime via `/ec -m classic`.
 
 🎮 **Quick Commands:**
-• `/ec <Title> -<type>` — Generate with explicit type (`-p`, `-loc`, `-org`, `-item`, `-event`)
-• `/ec -a` — Cancel active card generation
-• `/ec -P <preset>` — Switch schema presets (`standard`, `lite`, `authoring`, `custom`)
-• `/ec -i` — Cognitive engine diagnostics & card counts
+• `/ec <Title> -<type>` (`-p`, `-loc`, `-org`, `-item`, `-event`)
+• `/ec --manual`, `/ec --scan`, `/ec --next`, `/ec -a`
+• `/ec -P <standard|lite|authoring|custom>`
 
 🔗 **Add to your Scenario (Script Loader):**
 https://play.aidungeon.com/script/05_w3s9zrrvt/entity-cards-ner
 
-📖 **GitHub & Documentation:**
-https://github.com/viosca/Entity-Cards
+📖 **GitHub:** https://github.com/viosca/Entity-Cards
 ```
 
 ---
 
 ## Part 3: Unified Ecosystem Announcement (Overarching Post)
 
-*Character count: ~1,930 characters (Discord limit: 2,000)*
-
 ```markdown
-🚀 **Major AI Dungeon Script Release: The Modular Scripting Ecosystem is Live!** 📦🎭📇
+🚀 **AI Dungeon Modular Ecosystem v3.0.0 + CSCP v1.2 Is Live!** 📦📇🎭
 
-A massive unified release is now live across **Entity Cards**, **Inner Entity**, **AID-Getopt**, and **AID-Modules**!
+Major updates are now live across **AID-Modules (`v1.2.0`)**, **Entity Cards (`v3.0.0`)**, and **Inner Entity (`v3.0.0`)**!
 
-Powered by the **Cross-Slot Coordination Protocol (CSCP)**, these scripts now communicate across AI Dungeon's script execution pipeline—enabling zero-collision, multi-slot adventures with dynamic capability negotiation.
+### ⚡ Simpler Setup — No `AID-Getopt` Slot Needed!
+`aid-getopt` (`v1.2.0`) is now bundled inside **Entity Cards** and **Inner Entity** (`AID-Getopt` on AID is now dev-library only). You can run either script **Solo (1 slot)**, or stack all three cleanly in Script Manager:
+• **Slot 1:** `AID-Modules` (`v1.2.0`) — *only needed when stacking multiple scripts*
+• **Slots 2 & 3 (either order):** `Entity Cards` (`v3.0.0`) + `Inner Entity (Minds)` (`v3.0.0`)
 
-### 🌟 What’s New?
+### 🌟 What's New?
+📦 **AID-Modules (`v1.2.0`):** CSCP v1.2 Turn Arbitration across isolated VMs, `System Modules [ON]` (`SysConfig`), and `[Disabled]` slot reconciliation.
+📇 **Entity Cards (`v3.0.0`):** Clean `SysConfig` (`Auto-Cards [OFF|ON]`, `Entity Cards [OFF|ON]`) & `SysTask` card tabs, persistent settings, `6B` auto-respawn if deleted, and **Manual Mode** (`/ec --manual`, `/ec --scan`, `/ec --next`)!
+🎭 **Inner Entity (`v3.0.0`):** Pure Modular Minds engine (`Inner Entity [ON|OFF]` in `SysConfig`), `6B` NPC list auto-respawn, duplicate/lore collision guards, and bundled `aid-getopt` `v1.2.0`.
 
-📇 **Entity Cards (v2.8.0-EC)**
-• **Abort Controls:** Cancel active generations cleanly with `/ec -a`, `/ec --abort`, or `/ec cancel`.
-• **Smarter Continuation:** Prompt preservation and toast notices (`cleanPromptOnCardGen`, `progressDisplay`).
-• **Rejection Diagnostics:** Clear feedback for duplicate names, short titles, and empty inputs.
-• **100-Token Slider Calibrated:** Dense 5-type YAML schemas with 4-letter **MBTI** profiles.
-
-🎭 **Inner Entity (v2.8.0-IE)**
-• **Autonomous NPC Cognition:** NPCs reflect in real time with private goals, secrets, and `🎭` thought badges.
-• **Cross-VM Thought Suppression:** Inhibits NPC thoughts while Entity-Cards generates cards, preventing corrupted lore!
-• **Dynamic Capability Yielding:** Mix All-in-One and Standalone scripts with zero double-engine collisions.
-
-🎯 **AID-Getopt Router (v1.0.1)**
-• **Waterfall Router:** Non-interfering command passthrough across multi-script setups.
-• **Mobile Smart Punctuation:** Normalizes iOS/Android em-dashes (`—`) and curly quotes (`“ ”`).
-• **Dialogue Quoting:** Type commands naturally in Say mode (`> You say, "/ec -p Molly."`).
-
-📦 **AID-Modules (v1.1.0)**
-• Open standard for module registration, SemVer discovery, and unified `/help` aggregation.
-
-🔗 **Documentation & Code:**
-• **Entity Cards:** https://github.com/viosca/Entity-Cards
-• **Inner Entity:** https://github.com/viosca/Inner-Entity
-• **Creator Guide:** Check `DYNAMIC_SLOT_MANAGEMENT_GUIDE.md` in the repos!
+🔗 **Repositories:**
+• https://github.com/viosca/aid-modules
+• https://github.com/viosca/Entity-Cards
+• https://github.com/viosca/Inner-Entity
 ```

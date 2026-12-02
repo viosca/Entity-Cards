@@ -52,9 +52,11 @@ Roleplay or brainstorm freely with the AI to flesh out an original character, fa
 * **Containerized Lore:** Cards are neatly encapsulated inside `{ Entity: ... }` wrappers to prevent format bleed.
 * **Model-Aware Presets:** Automatically detects your active AI Dungeon model and adapts schema complexity (or switch manually via `/ec -P standard`, `-P lite`, or `-P authoring`).
 * **Dialogue Quote Support:** Commands work in Story or Do mode, or spoken naturally in Say mode (e.g. `> You say, "/ec -p Molly."`).
-* **Live In-Game Customization:** You can customize prompt templates directly in-game by editing the description of the "Configure Entity Cards" companion story card.
+* **Clean `SysConfig` & `SysTask` Cards:** Configuration lives in `"Auto-Cards [OFF|ON]"` and `"Entity Cards [OFF|ON]"` (`SysConfig`) — keeping narrative tabs 100% pure lore, with zero need to install `AID-Getopt` separately (`aid-getopt` `v1.2.0` is built in).
+* **Manual Trigger Mode (`--manual`):** Keep passive scanning & memory updates active without automatic card creation, list ranked picks with `/ec --scan`, and generate on demand via `/ec --next`.
+* **Live In-Game Customization:** Customize prompt templates directly in-game by editing the description of `"Entity Cards [OFF|ON]"` (settings stay preserved even when toggled off).
 * **Classic Auto-Cards Mode:** Toggle back to LewdLeah's classic prose and bulleted lore at any time via `/ec -m classic` (or `/ec -m entity` to return).
-* **Persistent Memory Tracking:** Automated long-term memory logging and summarization for active entities.
+* **Generation Abort & Persistent Memory Tracking:** Cancel in-progress generations cleanly with `/ec -a`, alongside automated memory logging.
 
 ---
 

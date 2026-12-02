@@ -6,9 +6,11 @@
 //
 //                             USE THIS VERSION
 //
-//                        Entity Cards (Ver.2_8_0-EC)
+//                        Entity Cards (Ver.3_0_0-EC)
 //
-//   Build Generation: 2026-11-06 05:02:38 UTC
+//   Build Generation: 2026-12-02 06:55:01 UTC
+//   Git Commit:       f155632
+//   Submodules:       AID-Getopt: 9ca47f4
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
 //   Paste this whole file as your ENTIRE "Library" tab. Replace what is there,
@@ -24,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2026-11-06 05:02:38 UTC
+- Build Generation: 2026-12-02 06:55:01 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -36,9 +38,9 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 - Selectable operating mode: "entity" (Entity Cards) or "classic" (Classic Auto-Cards)
 */
 
-var EC_BUILD_VERSION = "2.8.0";
-var EC_BUILD_TIMESTAMP = "2026-11-20 05:15 UTC";
-var EC_BUILD_GIT_HASH = "feat/cscp";
+var EC_BUILD_VERSION = "3.0.0";
+var EC_BUILD_TIMESTAMP = "2026-12-02 06:55:01 UTC";
+var EC_BUILD_GIT_HASH = "f155632";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -74,11 +76,1108 @@ if (typeof globalThis !== "undefined") {
     globalThis.loadCSCP = loadCSCP;
 }
 
+// ============================================================================
+// BEGIN BUNDLED AID-GETOPT
+// ============================================================================
+/**
+ * AID-Getopt - POSIX/GNU-Style Option Parser & Multi-Script Slash Command Router for AI Dungeon
+ *
+ * Architecture:
+ * - Layer 1: Core Option Parser (powered by `ungetopt`)
+ *   POSIX & GNU-style option parsing, Perl-style compact specs ("mode|m=s", "tags|t=s@"),
+ *   array/hash accumulators, closures/action callbacks, and mobile typography tolerance.
+ * - Layer 2: Command Router & Multi-Script Dispatcher (AIDGetopt.cli / AIDGetopt.CLI)
+ *   Multi-command slash router with dialogue unwrapping and non-interfering pipeline passthrough
+ *   (matched: false) for sequential script execution in AI Dungeon.
+ *
+ * @version 1.2.0
+ * @author Randy Viosca (@Random_Variable on AI Dungeon)
+ * @license MIT
+ */
+(function(root, factory) {
+    const ungetopt = (function() {
+        const module = { exports: {} };
+        const exports = module.exports;
+        "use strict";
+        var __defProp = Object.defineProperty;
+        var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+        var __getOwnPropNames = Object.getOwnPropertyNames;
+        var __hasOwnProp = Object.prototype.hasOwnProperty;
+        var __export = (target, all) => {
+          for (var name in all)
+            __defProp(target, name, { get: all[name], enumerable: true });
+        };
+        var __copyProps = (to, from, except, desc) => {
+          if (from && typeof from === "object" || typeof from === "function") {
+            for (let key of __getOwnPropNames(from))
+              if (!__hasOwnProp.call(to, key) && key !== except)
+                __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+          }
+          return to;
+        };
+        var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+
+        // src/index.ts
+        var index_exports = {};
+        __export(index_exports, {
+          VERSION: () => VERSION,
+          compileSpec: () => compileSpec,
+          default: () => index_default,
+          getopt: () => getopt,
+          getoptLong: () => getoptLong,
+          parse: () => parse,
+          posix: () => posix,
+          relaxed: () => relaxed,
+          tokenize: () => tokenize
+        });
+        module.exports = __toCommonJS(index_exports);
+        var VERSION = "1.0.0";
+        function cloneDefault(val) {
+          if (Array.isArray(val)) {
+            return [...val];
+          }
+          if (typeof val === "object" && val !== null) {
+            return Object.assign({}, val);
+          }
+          return val;
+        }
+        function tokenize(input, options = {}) {
+          if (!input || typeof input !== "string") return [];
+          const source = typeof options.preprocess === "function" ? options.preprocess(input) : input;
+          if (!source || typeof source !== "string") return [];
+          const mode = options.mode ?? "posix";
+          if (mode === "posix") {
+            const tokens2 = [];
+            let current = "";
+            let hasToken = false;
+            let isQuoted = false;
+            let quoteChar = null;
+            for (let i = 0; i < source.length; i++) {
+              const ch = source[i];
+              if (quoteChar === "'") {
+                if (ch === "'") {
+                  quoteChar = null;
+                } else {
+                  current += ch;
+                }
+                continue;
+              }
+              if (quoteChar === '"') {
+                if (ch === '"') {
+                  quoteChar = null;
+                } else if (ch === "\\" && i + 1 < source.length) {
+                  const next = source[i + 1];
+                  if (next === '"' || next === "\\" || next === "$" || next === "`") {
+                    current += next;
+                    i++;
+                  } else {
+                    current += ch;
+                  }
+                } else {
+                  current += ch;
+                }
+                continue;
+              }
+              if (/\s/.test(ch)) {
+                if (hasToken) {
+                  tokens2.push({ text: current, isQuoted });
+                  current = "";
+                  hasToken = false;
+                  isQuoted = false;
+                }
+                continue;
+              }
+              hasToken = true;
+              if (ch === "'" || ch === '"') {
+                quoteChar = ch;
+                isQuoted = true;
+                continue;
+              }
+              if (ch === "\\" && i + 1 < source.length) {
+                current += source[++i];
+                isQuoted = true;
+                continue;
+              }
+              current += ch;
+            }
+            if (hasToken) {
+              tokens2.push({ text: current, isQuoted });
+            }
+            return tokens2;
+          }
+          const tokens = [];
+          const tokenRegex = /"([^"]*)"|'([^']*)'|“([^”]*?)”|‘([^’]*?)’|(\S+)/g;
+          let match;
+          while ((match = tokenRegex.exec(source)) !== null) {
+            const val = match[1] ?? match[2] ?? match[3] ?? match[4] ?? match[5];
+            const isQuoted = match[5] === void 0;
+            tokens.push({ text: val, isQuoted });
+          }
+          return tokens;
+        }
+        function compileSpec(rawSpec = {}) {
+          const normalized = {};
+          for (const [keyPattern, rawDef] of Object.entries(rawSpec || {})) {
+            const def = typeof rawDef === "function" ? { action: rawDef } : Array.isArray(rawDef) ? { default: [...rawDef] } : typeof rawDef === "object" && rawDef !== null ? Object.assign({}, rawDef) : { default: rawDef };
+            const modMatch = keyPattern.match(/^([^=!:+]+)(?:([=!:+])([si]?)([@%]?)?)?$/);
+            let canonicalName = keyPattern;
+            let short = def.short;
+            const aliases = Array.isArray(def.aliases) ? [...def.aliases] : [];
+            if (modMatch) {
+              const names = modMatch[1].split("|").map((s) => s.trim()).filter(Boolean);
+              if (names.length > 0) {
+                canonicalName = names[0];
+                for (let j = 1; j < names.length; j++) {
+                  const alias = names[j];
+                  if (alias.length === 1 && !short) {
+                    short = alias;
+                  } else if (!aliases.includes(alias)) {
+                    aliases.push(alias);
+                  }
+                }
+              }
+              const modifier = modMatch[2];
+              const typeChar = modMatch[3];
+              const container = modMatch[4];
+              if (modifier === "=") {
+                def.type = typeChar === "i" ? "number" : "string";
+              } else if (modifier === ":") {
+                def.type = typeChar === "i" ? "number" : "string";
+                def.optionalArg = true;
+              } else if (modifier === "+") {
+                def.type = "counter";
+                if (def.default === void 0) def.default = 0;
+              } else if (modifier === "!") {
+                def.type = "boolean";
+                def.negatable = true;
+              } else if (def.type === void 0) {
+                def.type = "boolean";
+              }
+              if (container === "@") {
+                def.accumulate = "array";
+                if (def.default === void 0) def.default = [];
+              } else if (container === "%") {
+                def.accumulate = "hash";
+                if (def.default === void 0) def.default = {};
+              }
+            }
+            def.short = short;
+            def.aliases = aliases;
+            normalized[canonicalName] = def;
+          }
+          return normalized;
+        }
+        function getopt(input, spec = {}, options = {}) {
+          const mode = options.mode ?? "posix";
+          const isPosix = mode === "posix";
+          const unknownMode = options.unknownFlags ?? (isPosix ? "error" : "operand");
+          const tokens = Array.isArray(input) ? input.map((t) => typeof t === "string" ? { text: t, isQuoted: false } : t) : tokenize(input, options);
+          const compiled = compileSpec(spec);
+          const lookupExact = /* @__PURE__ */ new Map();
+          const lookupLower = /* @__PURE__ */ new Map();
+          for (const [key, def] of Object.entries(compiled)) {
+            const entry = { key, def };
+            if (isPosix) {
+              if (key.length === 1) {
+                lookupExact.set(`-${key}`, entry);
+              } else {
+                lookupExact.set(`--${key}`, entry);
+                if (def.negatable) {
+                  const negKey = `--no-${key}`;
+                  if (!lookupExact.has(negKey)) {
+                    lookupExact.set(negKey, { key, def, negated: true });
+                  }
+                }
+              }
+              if (def.short) {
+                lookupExact.set(`-${def.short}`, entry);
+              }
+              if (Array.isArray(def.aliases)) {
+                for (const alias of def.aliases) {
+                  if (alias.length === 1) {
+                    lookupExact.set(`-${alias}`, entry);
+                  } else {
+                    lookupExact.set(`--${alias}`, entry);
+                    if (def.negatable) {
+                      const negAlias = `--no-${alias}`;
+                      if (!lookupExact.has(negAlias)) {
+                        lookupExact.set(negAlias, { key, def, negated: true });
+                      }
+                    }
+                  }
+                }
+              }
+            } else {
+              lookupLower.set(`--${key.toLowerCase()}`, entry);
+              lookupLower.set(`-${key.toLowerCase()}`, entry);
+              if (def.negatable && key.length > 1) {
+                const negLower = `--no-${key.toLowerCase()}`;
+                if (!lookupLower.has(negLower)) {
+                  lookupLower.set(negLower, { key, def, negated: true });
+                }
+              }
+              if (def.short) {
+                lookupExact.set(`-${def.short}`, entry);
+                lookupExact.set(`--${def.short}`, entry);
+              }
+              if (Array.isArray(def.aliases)) {
+                for (const alias of def.aliases) {
+                  lookupLower.set(`--${alias.toLowerCase()}`, entry);
+                  lookupLower.set(`-${alias.toLowerCase()}`, entry);
+                  if (alias.length === 1) {
+                    lookupExact.set(`-${alias}`, entry);
+                  } else if (def.negatable) {
+                    const negAliasLower = `--no-${alias.toLowerCase()}`;
+                    if (!lookupLower.has(negAliasLower)) {
+                      lookupLower.set(negAliasLower, { key, def, negated: true });
+                    }
+                  }
+                }
+              }
+            }
+          }
+          const flags = {};
+          const operands = [];
+          const errors = [];
+          const presentSet = /* @__PURE__ */ new Set();
+          let output = "";
+          let endOfOptions = false;
+          for (const [key, def] of Object.entries(compiled)) {
+            if (def.default !== void 0) {
+              flags[key] = cloneDefault(def.default);
+            }
+          }
+          function applyMatchedOption(matched, flagLabel, inlineVal, takeNextToken) {
+            const { key, def, negated } = matched;
+            const optType = def.type || "boolean";
+            presentSet.add(key);
+            if (optType === "counter") {
+              if (isPosix && inlineVal !== null) {
+                errors.push(`Option ${flagLabel} does not take an argument`);
+                return;
+              }
+              flags[key] = (flags[key] || 0) + 1;
+              if (typeof def.action === "function") {
+                const ret = def.action(flags[key], key, { key, flag: flagLabel, flags });
+                if (typeof ret === "string") output += ret;
+              }
+              return;
+            }
+            if (optType === "boolean") {
+              if (isPosix && inlineVal !== null) {
+                errors.push(`Option ${flagLabel} does not take an argument`);
+                return;
+              }
+              const nextBool = !negated;
+              flags[key] = nextBool;
+              if (typeof def.action === "function") {
+                const ret = def.action(nextBool, key, { key, flag: flagLabel, flags });
+                if (typeof ret === "string") output += ret;
+              }
+              return;
+            }
+            let val = inlineVal;
+            if (val === null) {
+              const nextVal = takeNextToken();
+              if (nextVal !== void 0) {
+                val = nextVal;
+              } else if (def.optionalArg) {
+                val = true;
+              } else {
+                errors.push(`Missing argument for option ${flagLabel}`);
+                flags[key] = "";
+                return;
+              }
+            }
+            let parsedVal = val;
+            if (val !== true) {
+              if (optType === "number") {
+                const num = Number(val);
+                parsedVal = Number.isNaN(num) ? val : num;
+              } else if (optType === "string") {
+                parsedVal = String(val);
+              }
+            }
+            if (Array.isArray(def.enum) && !def.enum.includes(parsedVal)) {
+              errors.push(
+                `Invalid value '${parsedVal}' for ${flagLabel}. Expected: ${def.enum.join(", ")}`
+              );
+            }
+            if (def.accumulate === "array") {
+              flags[key] = Array.isArray(flags[key]) ? flags[key] : [];
+              flags[key].push(parsedVal);
+            } else if (def.accumulate === "hash") {
+              flags[key] = typeof flags[key] === "object" && flags[key] !== null ? flags[key] : {};
+              const strVal = String(parsedVal);
+              const hashEq = strVal.indexOf("=");
+              if (hashEq !== -1) {
+                const hKey = strVal.slice(0, hashEq).trim();
+                const hVal = strVal.slice(hashEq + 1).trim();
+                flags[key][hKey] = hVal;
+              } else {
+                flags[key][parsedVal] = true;
+              }
+            } else {
+              flags[key] = parsedVal;
+            }
+            if (typeof def.action === "function") {
+              const ret = def.action(flags[key], key, { key, flag: flagLabel, flags });
+              if (typeof ret === "string") {
+                output += ret;
+              }
+            }
+          }
+          for (let i = 0; i < tokens.length; i++) {
+            let { text } = tokens[i];
+            const { isQuoted } = tokens[i];
+            if (isQuoted || endOfOptions) {
+              operands.push(text);
+              continue;
+            }
+            if (text === "--") {
+              endOfOptions = true;
+              continue;
+            }
+            if (isPosix) {
+              if (text === "-" || !text.startsWith("-")) {
+                operands.push(text);
+                continue;
+              }
+              const takeNextPosixToken = () => {
+                if (i + 1 < tokens.length && (!tokens[i + 1].text.startsWith("-") || tokens[i + 1].text === "-" || tokens[i + 1].isQuoted)) {
+                  return tokens[++i].text;
+                }
+                return void 0;
+              };
+              if (text.startsWith("--")) {
+                let flagName2 = text;
+                let inlineVal2 = null;
+                const eqIdx2 = text.indexOf("=");
+                if (eqIdx2 !== -1) {
+                  flagName2 = text.slice(0, eqIdx2);
+                  inlineVal2 = text.slice(eqIdx2 + 1);
+                }
+                const matched2 = lookupExact.get(flagName2);
+                if (!matched2) {
+                  if (unknownMode === "operand") {
+                    operands.push(text);
+                  } else {
+                    errors.push(`Unknown option: ${flagName2}`);
+                  }
+                  continue;
+                }
+                applyMatchedOption(matched2, flagName2, inlineVal2, takeNextPosixToken);
+                continue;
+              }
+              const cluster = text.slice(1);
+              for (let c = 0; c < cluster.length; c++) {
+                const ch = cluster[c];
+                const shortFlag = `-${ch}`;
+                const matched2 = lookupExact.get(shortFlag);
+                if (!matched2) {
+                  if (c === 0 && unknownMode === "operand") {
+                    operands.push(text);
+                    break;
+                  }
+                  errors.push(`Unknown option: ${shortFlag}`);
+                  continue;
+                }
+                const optType = matched2.def.type || "boolean";
+                if (optType === "boolean" || optType === "counter") {
+                  applyMatchedOption(matched2, shortFlag, null, takeNextPosixToken);
+                  continue;
+                }
+                const rest = cluster.slice(c + 1);
+                const inlineVal2 = rest.length > 0 ? rest.startsWith("=") ? rest.slice(1) : rest : null;
+                applyMatchedOption(matched2, shortFlag, inlineVal2, takeNextPosixToken);
+                break;
+              }
+              continue;
+            }
+            if (/^[—–]/.test(text)) {
+              text = text.replace(/^[—–]{2}/, "--").replace(/^[—–]/, "-");
+            }
+            const cleanFlag = text === "-?" || text === "--?" ? text : text.replace(/(?<=\w)[.!?,;:"”'’)]+$/, "");
+            if (!cleanFlag.startsWith("-")) {
+              operands.push(text);
+              continue;
+            }
+            let flagName = cleanFlag;
+            let inlineVal = null;
+            const eqIdx = cleanFlag.indexOf("=");
+            if (eqIdx !== -1) {
+              flagName = cleanFlag.slice(0, eqIdx);
+              inlineVal = cleanFlag.slice(eqIdx + 1).replace(/^["“'’]|["”'’]$/g, "");
+            }
+            const matched = lookupExact.get(flagName) || lookupLower.get(flagName.toLowerCase());
+            if (!matched) {
+              if (unknownMode === "error") {
+                errors.push(`Unknown option: ${flagName}`);
+              } else {
+                operands.push(text);
+              }
+              continue;
+            }
+            applyMatchedOption(matched, flagName, inlineVal, () => {
+              if (i + 1 < tokens.length && (!tokens[i + 1].text.startsWith("-") || tokens[i + 1].isQuoted)) {
+                return tokens[++i].text;
+              }
+              return void 0;
+            });
+          }
+          return {
+            flags,
+            operands,
+            target: operands.join(" ").trim(),
+            errors,
+            output,
+            present: Array.from(presentSet),
+            hasFlag: (name) => flags[name] !== void 0 && flags[name] !== false,
+            isPresent: (name) => presentSet.has(name)
+          };
+        }
+        function posix(input, spec = {}, options = {}) {
+          return getopt(input, spec, Object.assign({}, options, { mode: "posix" }));
+        }
+        function relaxed(input, spec = {}, options = {}) {
+          return getopt(input, spec, Object.assign({}, options, { mode: "relaxed" }));
+        }
+        var parse = getopt;
+        var getoptLong = getopt;
+        var ungetopt = {
+          VERSION,
+          compileSpec,
+          tokenize,
+          getopt,
+          parse,
+          getoptLong,
+          posix,
+          relaxed
+        };
+        var index_default = ungetopt;
+        // Annotate the CommonJS export names for ESM import in node:
+        0 && (module.exports = {
+          VERSION,
+          compileSpec,
+          getopt,
+          getoptLong,
+          parse,
+          posix,
+          relaxed,
+          tokenize
+        });
+        return module.exports;
+    })();
+    const api = factory(ungetopt);
+    if (typeof module === "object" && module.exports) {
+        module.exports = api;
+    } else {
+        root.AIDGetopt = root.GetoptAID = api;
+    }
+})(typeof globalThis !== "undefined" ? globalThis : this, function(ungetopt) {
+    "use strict";
+
+    const VERSION = "1.2.0";
+    const GIT_HASH = "1f4e6c1";
+    const BUILD_TIME = "2026-11-30 19:40:47 UTC";
+
+    /**
+     * Unwraps player input across Say, Do, and Story modes in AI Dungeon.
+     * Supports:
+     * - 2nd-person Do/Say (e.g. "> You /cmd.", "> You say, '/cmd'")
+     * - 3rd-person Do/Say with single/multi-word character names (e.g. "> Jonathon /cmd.", "> Jonathan GrandCox says, '/cmd'")
+     * - Multiplayer actor prefixes (e.g. "> PlayerOne /cmd.")
+     * - Authoring mode & prompt-wrapper prefixes (e.g. "> [AI, polish...] Author as Jonathon /cmd")
+     * - Trailing punctuation cleaning (.!?,;:)) while preserving option flags like -?
+     *
+     * @param {string} input Raw input string
+     * @returns {string} Unwrapped command line string
+     */
+    function unwrapCommandInput(input) {
+        if (!input || typeof input !== "string") return "";
+
+        let str = input.trim();
+
+        // 1. Dialogue wrapper unpacking (Say mode: 2nd person, 3rd person, multiplayer, or authoring prefix)
+        // Matches: > You say, "..." / Jonathon asks, "..." / > [AI...] Author as X says, "..."
+        const sayMatch = str.match(/(?:^|\n)(?:>\s*)?(?:[^\n"“]+?)\s*(?:says?|asks?|exclaims?|shouts?),?\s*["“]([\s\S]*?)["”][\s.!?]*$/i);
+        if (sayMatch) {
+            str = sayMatch[1].trim();
+        } else {
+            // 2. Action prefix unpacking (Do mode: e.g. "> You /cmd", "> Jonathon /cmd", "> [AI...] Author as Jonathon /cmd")
+            // When input starts with ">", unwrap the actor prefix (which can be any character name / prompt wrapper before the slash command)
+            const doMatchWithGt = str.match(/^(?:>\s*)(?:[^\n/]+?\s+)?(\/[a-zA-Z][a-zA-Z0-9_-]*(?:[\s\S]*?)?)[.!?,;:)]*$/i);
+            if (doMatchWithGt) {
+                str = doMatchWithGt[1].trim();
+            } else {
+                // Story mode or raw input without ">": allow optional bracketed AI instructions, "Author as...", or "You:"
+                const doMatchRaw = str.match(/^(?:(?:\[[^\]]*\]\s*)*(?:Author\s+as\s+[^\n/]+?\s+)?|(?:You:?\s+))?(\/[a-zA-Z][a-zA-Z0-9_-]*(?:[\s\S]*?)?)[.!?,;:)]*$/i);
+                if (doMatchRaw) {
+                    str = doMatchRaw[1].trim();
+                }
+            }
+        }
+
+        // 3. Clean trailing speech/sentence punctuation at end of command (preserving -? and closing quotes)
+        if (str !== "-?" && str !== "--?") {
+            str = str.replace(/(?<=\S)[.!?,;:)]+$/, "");
+        }
+
+        return str;
+    }
+
+    /**
+     * Adapts AI Dungeon domain-specific `typeFlag` (`entityType`) definitions into
+     * standard `ungetopt` boolean definitions with action callbacks.
+     */
+    function adaptSpecForAid(rawSpec) {
+        if (!rawSpec || typeof rawSpec !== "object") return {};
+        const adapted = {};
+        for (const [pattern, rawDef] of Object.entries(rawSpec)) {
+            if (
+                rawDef &&
+                typeof rawDef === "object" &&
+                !Array.isArray(rawDef) &&
+                rawDef.type === "typeFlag"
+            ) {
+                const origAction = rawDef.action;
+                const entityType = rawDef.entityType;
+                const copy = Object.assign({}, rawDef, {
+                    type: "boolean",
+                    action: (val, key, ctx) => {
+                        if (val && entityType) {
+                            ctx.flags.entityType = entityType;
+                            ctx.flags.matchedAlias = ctx.flag.replace(/^-{1,2}/, "").toLowerCase();
+                        }
+                        if (typeof origAction === "function") {
+                            return origAction(entityType || val, key, ctx);
+                        }
+                    }
+                });
+                delete copy.entityType;
+                adapted[pattern] = copy;
+            } else {
+                adapted[pattern] = rawDef;
+            }
+        }
+        return adapted;
+    }
+
+    /**
+     * Tokenizes a command line string.
+     * In default "aid" mode: unwraps Say/Do dialogue, respects single/double/smart quotes,
+     * and normalizes trailing punctuation.
+     * In "posix" mode: scans POSIX single/double quotes and backslash escapes without
+     * dialogue unwrapping or trailing dot stripping (preserving `.`, `..`, `./dir/.`).
+     *
+     * @param {string} input Raw command line string
+     * @param {Object} [options] Tokenization options ({ mode?: "aid" | "posix" })
+     * @returns {Array<{ text: string, isQuoted: boolean }>} Array of tokens
+     */
+    function tokenize(input, options = {}) {
+        if (options && options.mode === "posix") {
+            return ungetopt.tokenize(input, { mode: "posix" });
+        }
+        return ungetopt.tokenize(input, {
+            mode: "relaxed",
+            preprocess: unwrapCommandInput
+        });
+    }
+
+    /**
+     * Compiles a declarative or Perl-style options specification into a normalized lookup map.
+     */
+    function compileSpec(rawSpec = {}) {
+        const compiled = ungetopt.compileSpec(adaptSpecForAid(rawSpec));
+        if (rawSpec && typeof rawSpec === "object") {
+            for (const [pattern, rawDef] of Object.entries(rawSpec)) {
+                if (
+                    rawDef &&
+                    typeof rawDef === "object" &&
+                    !Array.isArray(rawDef) &&
+                    rawDef.type === "typeFlag"
+                ) {
+                    const canonicalName = pattern.split("|")[0].replace(/[=!:+].*$/, "").trim();
+                    if (compiled[canonicalName]) {
+                        compiled[canonicalName].type = "typeFlag";
+                        if (rawDef.entityType !== undefined) {
+                            compiled[canonicalName].entityType = rawDef.entityType;
+                        }
+                    }
+                }
+            }
+        }
+        return compiled;
+    }
+
+    /**
+     * Layer 1: Core Option Parser (delegated to `ungetopt`)
+     *
+     * @param {string|Array} input String or pre-tokenized array
+     * @param {Object} spec Options specification object
+     * @param {Object} [options] Parsing options ({ mode?: "aid" | "posix", unknownFlags?: "error" | "operand" })
+     * @returns {{ flags: Object, operands: Array<string>, target: string, errors: Array<string>, output: string, present: Array<string>, hasFlag: Function, isPresent: Function }}
+     */
+    function getopt(input, spec = {}, options = {}) {
+        const isPosix = Boolean(options && options.mode === "posix");
+        const adapted = adaptSpecForAid(spec);
+
+        if (isPosix) {
+            return ungetopt.posix(input, adapted, {
+                unknownFlags: options.unknownFlags
+            });
+        }
+
+        return ungetopt.relaxed(input, adapted, {
+            unknownFlags: options.unknownFlags || "operand",
+            preprocess: unwrapCommandInput
+        });
+    }
+
+    /**
+     * Convenience wrapper running getopt() in strict POSIX/GNU mode.
+     *
+     * @param {string|Array} input String or pre-tokenized array
+     * @param {Object} spec Options specification object
+     * @param {Object} [options] Additional options
+     * @returns {{ flags: Object, operands: Array<string>, target: string, errors: Array<string>, output: string, present: Array<string>, hasFlag: Function, isPresent: Function }}
+     */
+    function posix(input, spec = {}, options = {}) {
+        return getopt(input, spec, Object.assign({}, options, { mode: "posix" }));
+    }
+
+    /**
+     * Layer 2: Command Router & Multi-Script Dispatcher
+     * Manages multiple slash commands, handles dialogue wrappers, and guarantees
+     * non-interfering passthrough for sequential script execution in AI Dungeon.
+     */
+    class Router {
+        constructor() {
+            this.commands = new Map();
+        }
+
+        /**
+         * Registers a slash command.
+         *
+         * @param {string} name Command name (e.g. "roll", "ec", "inv")
+         * @param {Object} def Command definition { aliases, options, action, description }
+         * @returns {Router} this
+         */
+        command(name, def = {}) {
+            const canonical = name.toLowerCase().replace(/^\/+/, "");
+            const entry = Object.assign({ name: canonical }, def);
+            this.commands.set(canonical, entry);
+
+            if (Array.isArray(def.aliases)) {
+                for (const alias of def.aliases) {
+                    this.commands.set(alias.toLowerCase().replace(/^\/+/, ""), entry);
+                }
+            }
+            return this;
+        }
+
+        /**
+         * Dispatches an incoming player input string.
+         * If the input matches a registered command, it parses its options and executes its action.
+         * If the input does NOT match any command, it immediately returns { matched: false },
+         * allowing the input to pass through untouched down the AI Dungeon script sequence!
+         *
+         * @param {string} input Player input string
+         * @param {*} [context] Optional game/adventure context object passed to action callbacks
+         * @returns {{ matched: boolean, command?: string, flags?: Object, operands?: Array<string>, target?: string, output?: string, errors?: Array<string>, text?: string }}
+         */
+        dispatch(input, context) {
+            if (!input || typeof input !== "string") {
+                return { matched: false, text: input };
+            }
+
+            const str = unwrapCommandInput(input);
+
+            // Check if input begins with a slash command: e.g. /roll or /ec
+            const cmdMatch = str.match(/^\/([a-zA-Z][a-zA-Z0-9_-]*)(?:\s+([\s\S]*)|$)/);
+            if (!cmdMatch) {
+                return { matched: false, text: input };
+            }
+
+            const cmdName = cmdMatch[1].toLowerCase();
+            const restArgs = cmdMatch[2] || "";
+
+            if (!this.commands.has(cmdName)) {
+                // Not registered with this router: pass through down the pipeline!
+                return { matched: false, text: input };
+            }
+
+            const cmdDef = this.commands.get(cmdName);
+
+            // Reuse Layer 1 (getopt) to parse arguments for this specific command!
+            const parsed = getopt(restArgs, cmdDef.options || {});
+
+            let output = parsed.output || "";
+            if (typeof cmdDef.action === "function") {
+                const actionRet = cmdDef.action(parsed.flags, parsed.operands, parsed.target, context);
+                if (typeof actionRet === "string") {
+                    output = actionRet + (output ? "\n" + output : "");
+                }
+            }
+
+            return {
+                matched: true,
+                command: cmdDef.name,
+                flags: parsed.flags,
+                operands: parsed.operands,
+                target: parsed.target,
+                output,
+                errors: parsed.errors
+            };
+        }
+
+        /**
+         * Generates formatted command help reference.
+         * @param {Object} [options]
+         * @param {boolean} [options.cscp=true] Include cross-slot commands discovered via CSCP
+         * @returns {string} Formatted help listing
+         */
+        help(options = {}) {
+            let out = "Commands:\n";
+            const seen = new Set();
+            for (const [_, cmd] of this.commands) {
+                if (seen.has(cmd.name)) continue;
+                seen.add(cmd.name);
+                const aliasStr = cmd.aliases?.length ? ` (aliases: /${cmd.aliases.join(", /")})` : "";
+                const descStr = cmd.description ? ` - ${cmd.description}` : "";
+                out += `  /${cmd.name}${aliasStr}${descStr}\n`;
+            }
+
+            if (options.cscp !== false) {
+                try {
+                    const cscp = typeof loadCSCP === "function" ? loadCSCP() : null;
+                    const pkt = cscp && typeof cscp.read === "function" ? cscp.read() : null;
+                    if (pkt && pkt.modules && typeof pkt.modules === "object") {
+                        let headerAdded = false;
+                        for (const [mName, mod] of Object.entries(pkt.modules)) {
+                            if (!mod || typeof mod !== "object") continue;
+                            const cmds = Array.isArray(mod.commands) && mod.commands.length > 0
+                                ? mod.commands
+                                : (mod.prefix ? [mod.prefix] : []);
+                            for (const c of cmds) {
+                                const clean = String(c).toLowerCase().replace(/^\/+/, "");
+                                if (clean && !seen.has(clean)) {
+                                    seen.add(clean);
+                                    if (!headerAdded) {
+                                        out += "\nCross-Slot Commands (CSCP):\n";
+                                        headerAdded = true;
+                                    }
+                                    const desc = mod.helpSummary || mod.description ? ` - ${mod.helpSummary || mod.description}` : "";
+                                    out += `  /${clean}${desc}\n`;
+                                }
+                            }
+                        }
+                    }
+                } catch (_) {}
+            }
+
+            return out;
+        }
+    }
+
+    /**
+     * Factory function creating a new Command Router (Layer 2).
+     */
+    function cli() {
+        return new Router();
+    }
+
+    /**
+     * Executes an in-engine self-test suite verifying Layer 1 option parsing,
+     * Layer 2 command routing, mobile normalization, and pipeline passthrough.
+     * Ideal for in-game diagnostic slash commands (e.g. /test) in AI Dungeon.
+     *
+     * @param {Object} [options]
+     * @param {boolean} [options.verbose=false] Include detailed test descriptions
+     * @returns {{ passed: number, failed: number, total: number, results: Array<{ name: string, passed: boolean, error?: string }>, formatted: string }}
+     */
+    function selfTest(options = {}) {
+        const results = [];
+
+        function run(name, fn) {
+            try {
+                fn();
+                results.push({ name, passed: true });
+            } catch (err) {
+                results.push({ name, passed: false, error: err.message || String(err) });
+            }
+        }
+
+        // Test 1: Short & long boolean flags
+        run("Short & long boolean flags (-v, --help)", () => {
+            const r = getopt("-v --help", { "verbose|v": false, "help|h": false });
+            if (r.flags.verbose !== true || r.flags.help !== true) throw new Error("Flags not set to true");
+        });
+
+        // Test 2: Typed arguments and default values
+        run("Typed arguments (=s, =i) and defaults", () => {
+            const r = getopt("-m raw -c 5", { "mode|m=s": "auto", "count|c=i": 1 });
+            if (r.flags.mode !== "raw") throw new Error(`Expected mode "raw", got "${r.flags.mode}"`);
+            if (r.flags.count !== 5) throw new Error(`Expected count 5, got ${r.flags.count}`);
+        });
+
+        // Test 3: Array accumulator (@)
+        run("Array accumulators (@)", () => {
+            const r = getopt("-t fire -t magic", { "tag|t=s@": [] });
+            if (!Array.isArray(r.flags.tag) || r.flags.tag.length !== 2 || r.flags.tag[0] !== "fire" || r.flags.tag[1] !== "magic") {
+                throw new Error(`Array mismatch: ${JSON.stringify(r.flags.tag)}`);
+            }
+        });
+
+        // Test 4: Hash accumulator (%)
+        run("Hash accumulators (%)", () => {
+            const r = getopt("--meta class=Rogue --meta level=3", { "meta=s%": {} });
+            if (!r.flags.meta || r.flags.meta.class !== "Rogue" || r.flags.meta.level !== "3") {
+                throw new Error(`Hash mismatch: ${JSON.stringify(r.flags.meta)}`);
+            }
+        });
+
+        // Test 5: Incremental counter modifier (+)
+        run("Incremental counter (+)", () => {
+            const r = getopt("-v -v -v", { "verbose|v+": 0 });
+            if (r.flags.verbose !== 3) throw new Error(`Expected 3, got ${r.flags.verbose}`);
+        });
+
+        // Test 6: Mobile smart dashes and curly quotes
+        run("Mobile smart dashes (—, –) and curly quotes (“ ”)", () => {
+            const r = getopt("—mode “epic quest” –c 10", { "mode|m=s": "", "count|c=i": 0 });
+            if (r.flags.mode !== "epic quest") throw new Error(`Smart quote target mismatch: ${r.flags.mode}`);
+            if (r.flags.count !== 10) throw new Error(`Smart dash flag mismatch: ${r.flags.count}`);
+        });
+
+        // Test 7: POSIX '--' delimiter stops option parsing
+        run("POSIX '--' delimiter stops option parsing", () => {
+            const r = getopt("-- -v literalWord", { "verbose|v": false });
+            if (r.flags.verbose !== false) throw new Error("Option parsed after -- delimiter");
+            if (!r.operands.includes("-v")) throw new Error("-v should be literal operand");
+        });
+
+        // Test 8: Layer 2 Router registration & dispatch
+        run("Layer 2 Router dispatch & action routing", () => {
+            const testApp = cli();
+            let actionRan = false;
+            testApp.command("testroll", {
+                options: { "sides|d=i": 20 },
+                action: (opts, args, target) => {
+                    actionRan = true;
+                    return `Rolled ${opts.sides} for ${target}`;
+                }
+            });
+            const res = testApp.dispatch("/testroll -d 10 Dragon");
+            if (!res.matched) throw new Error("Command failed to match");
+            if (!actionRan) throw new Error("Action did not execute");
+            if (res.flags.sides !== 10) throw new Error(`Expected sides 10, got ${res.flags.sides}`);
+            if (res.target !== "Dragon") throw new Error(`Expected target Dragon, got ${res.target}`);
+        });
+
+        // Test 9: Dialogue unwrapping across 2nd/3rd person, multiplayer, and authoring mode
+        run("Say/Do dialogue & 3rd-person unwrapping", () => {
+            const testApp = cli();
+            testApp.command("check", {
+                options: { "val|v=i": 0 },
+                action: (opts) => `OK:${opts.val}`
+            });
+            const r1 = testApp.dispatch('Joe says, "/check -v 42."');
+            if (!r1.matched || r1.flags.val !== 42) throw new Error("Dialogue with trailing period inside quote failed");
+            const r2 = testApp.dispatch('> You say, "/check -v 99".');
+            if (!r2.matched || r2.flags.val !== 99) throw new Error("Dialogue with trailing period outside quote failed");
+            const r3 = testApp.dispatch('> Jonathon /check -v 100.');
+            if (!r3.matched || r3.flags.val !== 100) throw new Error("3rd-person Do mode with custom character name failed");
+            const r4 = testApp.dispatch('> Jonathan GrandCox /check -v 101.');
+            if (!r4.matched || r4.flags.val !== 101) throw new Error("3rd-person Do mode with multi-word character name failed");
+            const r5 = testApp.dispatch('> [AI, polish...] Author as Jonathon /check -v 200.');
+            if (!r5.matched || r5.flags.val !== 200) throw new Error("Authoring mode bracketed wrapper failed");
+        });
+
+        // Test 10: Multi-script pipeline passthrough
+        run("Multi-script pipeline passthrough (matched: false)", () => {
+            const testApp = cli();
+            testApp.command("localcmd", {});
+            const rOther = testApp.dispatch("/othercreator -x val");
+            if (rOther.matched !== false || rOther.text !== "/othercreator -x val") {
+                throw new Error("Unregistered slash command was not passed through");
+            }
+            const rProse = testApp.dispatch("You walk into the tavern.");
+            if (rProse.matched !== false || rProse.text !== "You walk into the tavern.") {
+                throw new Error("Narrative prose was not passed through");
+            }
+        });
+
+        // Test 11: Opt-in POSIX mode clustering & dot-path preservation
+        run("Opt-in POSIX mode clustering and dot-path preservation", () => {
+            const r = posix("-la -vvv -n5 --force .. ./cards/.", {
+                "long|l": false,
+                "all|a": false,
+                "verbose|v+": 0,
+                "lines|n=i": 0,
+                "force|f": false
+            });
+            if (r.flags.long !== true || r.flags.all !== true || r.flags.verbose !== 3 || r.flags.lines !== 5 || r.flags.force !== true) {
+                throw new Error(`POSIX flags mismatch: ${JSON.stringify(r.flags)}`);
+            }
+            if (r.operands[0] !== ".." || r.operands[1] !== "./cards/.") {
+                throw new Error(`POSIX operands mismatch: ${JSON.stringify(r.operands)}`);
+            }
+        });
+
+        const passed = results.filter(r => r.passed).length;
+        const failed = results.filter(r => !r.passed).length;
+        const total = results.length;
+
+        const lines = [
+            "==================================================================",
+            `  🎯 AID-Getopt In-Game Self-Test Suite (v${VERSION})`,
+            `  Build: ${GIT_HASH} [${BUILD_TIME}]`,
+            "=================================================================="
+        ];
+
+        for (let i = 0; i < results.length; i++) {
+            const r = results[i];
+            const icon = r.passed ? "✔" : "✖";
+            lines.push(`  ${icon} ${i + 1}. ${r.name}`);
+            if (!r.passed && r.error) {
+                lines.push(`     ⚠️ Error: ${r.error}`);
+            }
+        }
+
+        lines.push("------------------------------------------------------------------");
+        if (failed === 0) {
+            lines.push(`  🎉 ALL ${total} TESTS PASSED (100% OPERATIONAL IN AI DUNGEON)`);
+        } else {
+            lines.push(`  ⚠️ ${failed} OF ${total} TESTS FAILED`);
+        }
+        lines.push("==================================================================");
+
+        return {
+            passed,
+            failed,
+            total,
+            results,
+            formatted: lines.join("\n")
+        };
+    }
+
+    /**
+     * Structured metadata for module discovery and introspection.
+     */
+    function getInfo() {
+        return {
+            name: "AID-Getopt",
+            version: VERSION,
+            core: "ungetopt v" + (ungetopt.VERSION || "1.0.0"),
+            gitHash: GIT_HASH,
+            buildTime: BUILD_TIME,
+            environment: (typeof globalThis !== "undefined" && globalThis.state)
+                ? "AI Dungeon QuickJS"
+                : (typeof process !== "undefined" && process.versions?.node)
+                    ? "Node.js"
+                    : "JavaScript"
+        };
+    }
+
+    /**
+     * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
+     * Decodes the 16-Variation-Selector (\uFE00..\uFE0F) CSCP client DLL exported
+     * by AID-Modules into storyCards[i].keys and hydrates globalThis.AID_CSCP.
+     *
+     * @returns {Object|null} AID_CSCP client instance or null if unavailable
+     */
+    function loadCSCP() {
+        const root = typeof globalThis !== "undefined" ? globalThis : this;
+        if (root.AID_CSCP) return root.AID_CSCP;
+        const sc = (typeof storyCards !== "undefined" && Array.isArray(storyCards))
+            ? storyCards
+            : (Array.isArray(root.storyCards) ? root.storyCards : null);
+        if (sc) {
+            for (const c of sc) {
+                const k = c && c.keys;
+                const s = typeof k === "string" ? k.indexOf("\u200D\uFE00\u200D") : -1;
+                if (s !== -1) {
+                    const e = k.indexOf("\u200D\uFE0F\u200D", s + 3);
+                    if (e !== -1 && ((e - (s + 3)) % 2 === 0)) {
+                        let js = "";
+                        for (let i = s + 3; i < e; i += 2) {
+                            js += String.fromCharCode(((k.charCodeAt(i) & 15) << 4) | (k.charCodeAt(i + 1) & 15));
+                        }
+                        return (0, eval)(js + ";globalThis.AID_CSCP;");
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * One-line summary for calling scripts' /version and /info commands.
+     */
+    function getDiag() {
+        return `AID-Getopt v${VERSION} (${GIT_HASH}) [${BUILD_TIME}]`;
+    }
+
+    const api = {
+        name: "AID-Getopt",
+        version: VERSION,
+        gitHash: GIT_HASH,
+        buildTime: BUILD_TIME,
+        info: getInfo,
+        diag: getDiag,
+        loadCSCP,
+        unwrapCommandInput,
+        // Layer 1: Core Option Parser (powered by ungetopt)
+        tokenize,
+        getopt,
+        parse: getopt,
+        getoptLong: getopt,
+        posix,
+        compileSpec,
+        // Layer 2: Command Router
+        CLI: Router,
+        Router,
+        cli,
+        // In-game diagnostics & test
+        selfTest,
+        test: selfTest
+    };
+
+    // Safe global environment & module registry for AI Dungeon scripts
+    if (typeof globalThis !== "undefined") {
+        const modRecord = {
+            name: "AID-Getopt",
+            version: VERSION,
+            gitHash: GIT_HASH,
+            buildTime: BUILD_TIME,
+            author: "Randy Viosca (@Random_Variable)",
+            prefix: "/aid-getopt",
+            aliases: ["/aid-getopts"],
+            commands: ["/help", "/aid-getopt", "/aid-getopts"],
+            description: "POSIX/GNU option parser & multi-script slash command router",
+            helpSummary: "Router diagnostics and self-test suite (/aid-getopt --diag, /aid-getopt --test)",
+            diag: getDiag
+        };
+        (globalThis.AID_MODULES ??= {})["aid-getopt"] = modRecord;
+        globalThis.AID_MODULES["getopt-aid"] = modRecord; // backward compatibility
+        if (!globalThis.AIDGetopt || globalThis.AIDGetopt.version < VERSION) {
+            globalThis.AIDGetopt = api;
+        }
+        if (!globalThis.GetoptAID || globalThis.GetoptAID.version < VERSION) {
+            globalThis.GetoptAID = api; // backward compatibility
+        }
+        globalThis.loadCSCP = loadCSCP;
+    }
+
+    return api;
+});
+// ============================================================================
+// END BUNDLED AID-GETOPT
+// ============================================================================
+
 function AutoCards(inHook, inText, inStop) {
     "use strict";
-    const EC_BUILD_VERSION = "2.8.0";
-    const EC_BUILD_TIMESTAMP = "2026-11-06 05:45 UTC";
-    const EC_BUILD_GIT_HASH = "f4cfb67";
     if (AutoCards._isBypassed) {
         if (inHook === "context") {
             return [inText, inStop];
@@ -136,12 +1235,19 @@ function AutoCards(inHook, inText, inStop) {
             return null;
         }
     }
+    function stripStatusBadge(t) {
+        return String(t || "")
+            .replace(/\s*\[(?:ON|OFF|Disabled|Slot Off|Active|Inactive)\]\s*$/i, "")
+            .replace(/\s+/g, " ")
+            .trim();
+    }
     function isControlCardForStamp(c) {
         if (!c || typeof c !== "object" || typeof c.title !== "string") return false;
-        return c.title === "Configure \nAuto-Cards"
+        if (c.type === "SysConfig") return true;
+        const base = stripStatusBadge(c.title).replace(/^Configure\s+/i, "").trim();
+        return /^(?:Auto-Cards|Entity Cards|Inner Entity|Inner Self|System Modules)$/i.test(base)
             || c.title === "Edit to enable \nAuto-Cards"
-            || c.title === "Configure \nEntity Cards"
-            || (c.title.includes("Configure") && (c.title.includes("Inner Entity") || c.title.includes("Inner Self")));
+            || (c.title.includes("Configure") && (c.title.includes("Auto-Cards") || c.title.includes("Entity Cards") || c.title.includes("Inner Entity") || c.title.includes("Inner Self")));
     }
     function readCrossSlotStamp() {
         if (typeof storyCards === "undefined" || !Array.isArray(storyCards)) return null;
@@ -163,33 +1269,33 @@ function AutoCards(inHook, inText, inStop) {
             }
         }
     }
-    const isBundledInstance = (typeof globalThis.InnerSelf === "function" || typeof globalThis.InnerEntity === "function" || typeof globalThis.INNER_ENTITY_BUILD === "string");
-    AutoCards._instanceUid ??= (isBundledInstance ? "ie-" : "ec-") + Math.random().toString(36).slice(2, 8);
-    const slotUid = (typeof state === "object" && state !== null)
-        ? (state._aid_slot_uid ??= AutoCards._instanceUid)
-        : AutoCards._instanceUid;
+    AutoCards._instanceUid ??= "ec-" + Math.random().toString(36).slice(2, 8);
+    let slotUid = (typeof globalThis !== "undefined" && globalThis._aid_vm_slot_uid) || AutoCards._instanceUid;
     const turnKey = `${typeof info === "object" ? (info?.actionCount ?? 0) : 0}:${(typeof history !== "undefined" && Array.isArray(history)) ? history.length : 0}`;
 
     // Cross-Slot Coordination Protocol (CSCP) Announce & Capability Check
     let cscpYielded = false;
     let cscpActive = false;
+    let cscp = null;
     const isLifecycleHook = (inHook === "input" || inHook === "context" || inHook === "output");
     try {
-        const cscp = typeof loadCSCP === "function" ? loadCSCP() : null;
-        if (!isBundledInstance && isLifecycleHook && cscp && typeof cscp.announce === "function") {
+        cscp = typeof loadCSCP === "function" ? loadCSCP() : null;
+        if (isLifecycleHook && cscp && typeof cscp.announce === "function") {
             const cscpRes = cscp.announce({
                 name: "entity-cards",
                 displayName: "EntityCards",
-                version: typeof EC_BUILD_VERSION === "string" ? EC_BUILD_VERSION : "2.8.0",
+                version: typeof EC_BUILD_VERSION === "string" ? EC_BUILD_VERSION : "3.0.0",
                 provides: ["entity-cards"],
                 prefix: "/ec",
                 aliases: ["/ac"],
                 commands: ["/ec", "/ac"],
+                configCards: ["Auto-Cards", "Entity Cards"],
                 description: "Autonomous story cards and named entity recognition for characters & lore",
-                helpSummary: "Autonomous story cards and lore generation (/ec <title>, /ec redo, /ec info)"
-            }, { phase: inHook, slotUid });
+                helpSummary: "Autonomous story cards and lore generation (/ec <title>, /ec --scan, /ec --next)"
+            }, { phase: inHook });
 
             if (cscpRes) {
+                if (cscpRes.slotUid) slotUid = cscpRes.slotUid;
                 cscpActive = true;
                 if (Array.isArray(cscpRes.yielded) && cscpRes.yielded.includes("entity-cards")) {
                     cscpYielded = true;
@@ -241,20 +1347,31 @@ function AutoCards(inHook, inText, inStop) {
             return inHook === "context" ? [inText, inStop] : inText;
         }
         // 2. Did an upstream Inner-Entity slot already process /ie -i (while we are a downstream Standalone EC slot)?
-        if (!isBundledInstance && /^\s*\/(?:IE|IS)\s+info\s*->/i.test(rawCheck)) {
-            if (/\[(all-in-one|classic)\]/i.test(rawCheck)) {
-                globalThis._AID_DOUBLE_ENGINE_DETECTED = true;
-                if (typeof state === "object" && state) state._aid_double_engine_detected = true;
-                writeCrossSlotStamp({ t: turnKey, p: inHook, u: "upstream-ie", c: 1 });
-                if (!rawCheck.includes("DOUBLE ENGINE WARNING")) {
-                    const ieWarn = `\n  ⚠️ [DOUBLE ENGINE WARNING]: Both standalone Entity-Cards and All-in-One Inner-Entity are loaded!\n`
-                        + `     -> Duplicate card engine automatically bypassed to protect story cards.\n`
-                        + `     -> Fix: In Script Manager, use 'inner-self-minds-only.js' for the minds slot.`;
-                    return rawCheck + ieWarn;
+        if (/^\s*\/(?:IE|IS)\s+info\s*->/i.test(rawCheck) && /\[minds(?:-only)?\]/i.test(rawCheck)) {
+            return rawCheck.replace("Auto-Cards Linked: No", "Auto-Cards Linked: Yes");
+        }
+        // 2b. Symmetric CSCP v1.2 & upstream command output guard:
+        // Do not format, overwrite, or mutate output owned by another slot's command or LLM task.
+        if (inHook === "output") {
+            const clearCmdTurnFlags = () => {
+                if (typeof state === "object" && state) {
+                    delete state._aid_system_command;
+                    delete state._aid_foreign_slash;
                 }
-                return rawCheck;
-            } else if (/\[minds-only\]/i.test(rawCheck)) {
-                return rawCheck.replace("Auto-Cards Linked: No", "Auto-Cards Linked: Yes");
+            };
+            if (cscp && (
+                (typeof cscp.isForeignCommand === "function" && cscp.isForeignCommand(slotUid, "entity-cards")) ||
+                (typeof cscp.isForeignTask === "function" && cscp.isForeignTask(slotUid, "entity-cards"))
+            )) {
+                clearCmdTurnFlags();
+                return inText;
+            }
+            if (
+                /^\s*\/(?:IE|IS|aid-modules?)\b[^\n]*->/i.test(rawCheck) ||
+                /^\s*(?:={15,}\r?\n\s*📦|📦\s*(?:aid-modules|\[AID-Modules))/i.test(rawCheck)
+            ) {
+                clearCmdTurnFlags();
+                return inText;
             }
         }
         // 3. Check shared storyCards stamp for same-turn input collision across VMs
@@ -267,7 +1384,7 @@ function AutoCards(inHook, inText, inStop) {
                 return inText;
             }
             if (!cscpActive) {
-                writeCrossSlotStamp({ t: turnKey, p: "input", u: slotUid, e: isBundledInstance ? "ie" : "ec", c: 0 });
+                writeCrossSlotStamp({ t: turnKey, p: "input", u: slotUid, e: "ec", c: 0 });
             }
         }
     } else if (inHook === "context" || inHook === "output") {
@@ -279,17 +1396,15 @@ function AutoCards(inHook, inText, inStop) {
             if (inHook === "context") return [inText, inStop];
             return inText;
         }
-        if (!globalThis._AID_BUNDLED_EC || !globalThis._AID_STANDALONE_EC) {
-            if (typeof state === "object" && state && !globalThis._AID_DOUBLE_ENGINE_DETECTED) {
-                delete state._aid_double_engine_detected;
-            }
+        if (typeof state === "object" && state && !globalThis._AID_DOUBLE_ENGINE_DETECTED) {
+            delete state._aid_double_engine_detected;
         }
         if (!cscpActive) {
             writeCrossSlotStamp({
                 t: turnKey,
                 p: inHook,
                 u: slotUid,
-                e: isBundledInstance ? "ie" : "ec",
+                e: "ec",
                 c: (prevStamp && prevStamp.t === turnKey && prevStamp.c === 1) ? 1 : 0
             });
         }
@@ -317,6 +1432,10 @@ function AutoCards(inHook, inText, inStop) {
     // Choose operating mode: "entity" (Entity Cards) or "classic" (Classic Auto-Cards)
     let DEFAULT_OPERATING_MODE = "entity"
     // ("entity" or "classic")
+
+    // Card creation trigger mode when enabled: "auto" (spontaneous after cooldown) or "manual" (only /ec --next or /ec <Title>)
+    let DEFAULT_CARD_CREATION_TRIGGER = "auto"
+    // ("auto" or "manual")
 
     // Minimum number of turns in between automatic card generation events?
     let DEFAULT_CARD_CREATION_COOLDOWN = 28
@@ -692,161 +1811,111 @@ description: {1 concise sentence narrative summary}
 
     /**
      * POSIX and GNU-style option parser for AI Dungeon commands.
-     * 
+     * Delegates Layer 1 flag parsing to bundled AIDGetopt (ungetopt v1.2.0) while
+     * preserving legacy unflagged token-0 verbs ("redo [all]", "abort|cancel|stop")
+     * and expanding short-flag clusters (-vh) and attached short values (-Plite).
+     *
      * @param {string|Array} input String or pre-tokenized array
      * @param {Object} spec Declarative options specification
      * @returns {{ flags: Object, operands: Array<string>, target: string, errors: Array<string>, hasFlag: Function }}
      */
     function getoptLong(input, spec = {}) {
-        const tokens = Array.isArray(input)
+        const parser = globalThis.AIDGetopt || globalThis.GetoptAID;
+        const rawTokens = Array.isArray(input)
             ? input.map(t => (typeof t === "string" ? { text: t, isQuoted: false } : t))
-            : tokenizeCommandLine(input);
+            : (parser && typeof parser.tokenize === "function" ? parser.tokenize(input) : tokenizeCommandLine(input));
 
-        const lookupExact = new Map();
-        const lookupLower = new Map();
-
-        for (const [key, def] of Object.entries(spec)) {
-            const entry = { key, def };
-            lookupLower.set(`--${key.toLowerCase()}`, entry);
-            lookupLower.set(`-${key.toLowerCase()}`, entry);
-
-            if (def.short) {
-                lookupExact.set(`-${def.short}`, entry);
-                lookupExact.set(`--${def.short}`, entry);
+        const knownLower = new Set();
+        const shortMap = new Map();
+        for (const [key, def] of Object.entries(spec || {})) {
+            knownLower.add(`-${key.toLowerCase()}`);
+            knownLower.add(`--${key.toLowerCase()}`);
+            if (def && def.short) {
+                shortMap.set(def.short, { key, def });
             }
-
-            if (Array.isArray(def.aliases)) {
-                for (const alias of def.aliases) {
-                    lookupLower.set(`--${alias.toLowerCase()}`, entry);
-                    lookupLower.set(`-${alias.toLowerCase()}`, entry);
-                    if (alias.length === 1) {
-                        lookupExact.set(`-${alias}`, entry);
+            if (def && Array.isArray(def.aliases)) {
+                for (const al of def.aliases) {
+                    knownLower.add(`-${String(al).toLowerCase()}`);
+                    knownLower.add(`--${String(al).toLowerCase()}`);
+                    if (String(al).length === 1 && !shortMap.has(al)) {
+                        shortMap.set(al, { key, def });
                     }
                 }
             }
         }
 
-        const flags = {};
-        const operands = [];
-        const errors = [];
-        let endOfOptions = false;
-
-        for (const [key, def] of Object.entries(spec)) {
-            if (def.default !== undefined) {
-                flags[key] = def.default;
-            }
-        }
-
-        for (let i = 0; i < tokens.length; i++) {
-            let { text, isQuoted } = tokens[i];
-
-            if (isQuoted || endOfOptions) {
-                operands.push(text);
+        const expanded = [];
+        let afterDoubleDash = false;
+        for (let i = 0; i < rawTokens.length; i++) {
+            const tok = rawTokens[i];
+            if (!tok || tok.isQuoted || afterDoubleDash) {
+                if (tok) expanded.push(tok);
                 continue;
             }
-
-            if (text === "--") {
-                endOfOptions = true;
+            const txt = tok.text;
+            if (txt === "--") {
+                afterDoubleDash = true;
+                expanded.push(tok);
                 continue;
             }
-
-            // Legacy compatibility for LewdLeah unflagged "redo" / "retry" / "rewrite" / "remake"
-            if (i === 0 && /^(?:redo|retry|rewrite|remake)$/i.test(text)) {
-                if (tokens[i + 1] && /^(?:all|every)$/i.test(tokens[i + 1].text)) {
-                    flags.redoAll = true;
+            if (i === 0 && /^(?:redo|retry|rewrite|remake)$/i.test(txt)) {
+                if (rawTokens[i + 1] && !rawTokens[i + 1].isQuoted && /^(?:all|every)$/i.test(rawTokens[i + 1].text)) {
+                    expanded.push({ text: "--redo-all", isQuoted: false });
                     i++;
-                    continue;
                 } else {
-                    flags.redo = true;
-                    continue;
-                }
-            }
-
-            // Support unflagged "abort" / "cancel" / "stop"
-            if (i === 0 && /^(?:abort|cancel|stop)$/i.test(text)) {
-                flags.abort = true;
-                continue;
-            }
-
-            // Normalize mobile smart dashes (en-dash, em-dash)
-            if (/^[—–]/.test(text)) {
-                text = text.replace(/^[—–]{2}/, "--").replace(/^[—–]/, "-");
-            }
-
-            // Clean trailing punctuation on flags while preserving -?
-            const cleanFlag = (text === "-?" || text === "--?") ? text : text.replace(/(?<=\w)[.!?,;:"”'’)]+$/, "");
-
-            if (!cleanFlag.startsWith("-")) {
-                operands.push(text);
-                continue;
-            }
-
-            // Inline value: --flag=value or -f=value
-            let flagName = cleanFlag;
-            let inlineVal = null;
-            const eqIdx = cleanFlag.indexOf("=");
-            if (eqIdx !== -1) {
-                flagName = cleanFlag.slice(0, eqIdx);
-                inlineVal = cleanFlag.slice(eqIdx + 1).replace(/^["“'’]|["”'’]$/g, "");
-            }
-
-            let matched = lookupExact.get(flagName) || lookupLower.get(flagName.toLowerCase());
-
-            if (!matched) {
-                operands.push(text);
-                continue;
-            }
-
-            const { key, def } = matched;
-            const optType = def.type || (def.hasArg ? "string" : "boolean");
-
-            if (optType === "boolean") {
-                flags[key] = true;
-                continue;
-            }
-
-            if (optType === "typeFlag") {
-                flags[key] = true;
-                if (def.entityType) {
-                    flags.entityType = def.entityType;
-                    flags.matchedAlias = flagName.replace(/^-{1,2}/, "").toLowerCase();
+                    expanded.push({ text: "--redo", isQuoted: false });
                 }
                 continue;
             }
-
-            let val = inlineVal;
-            if (val === null) {
-                if (i + 1 < tokens.length && (!tokens[i + 1].text.startsWith("-") || tokens[i + 1].isQuoted)) {
-                    val = tokens[++i].text;
-                } else if (def.optionalArg) {
-                    val = true;
-                } else {
-                    errors.push(`Missing argument for option ${flagName}`);
-                    flags[key] = "";
-                    continue;
+            if (i === 0 && /^(?:abort|cancel|stop)$/i.test(txt)) {
+                expanded.push({ text: "--abort", isQuoted: false });
+                continue;
+            }
+            const normTxt = /^[—–](?![—–])/.test(txt) ? ("-" + txt.slice(1)) : txt;
+            const cleanCluster = (normTxt === "-?" || normTxt === "--?") ? normTxt : normTxt.replace(/(?<=\w)[.!?,;:"”'’)]+$/, "");
+            if (
+                cleanCluster.startsWith("-") &&
+                !cleanCluster.startsWith("--") &&
+                cleanCluster.length > 2 &&
+                !cleanCluster.includes("=") &&
+                !knownLower.has(cleanCluster.toLowerCase())
+            ) {
+                const rest = cleanCluster.slice(1);
+                if (/^[A-Za-z?]+$/.test(rest) && shortMap.has(rest[0])) {
+                    const firstDef = shortMap.get(rest[0]).def;
+                    const firstType = firstDef.type || (firstDef.hasArg ? "string" : "boolean");
+                    if (firstType === "string" || firstType === "number") {
+                        expanded.push({ text: "-" + rest[0], isQuoted: false });
+                        expanded.push({ text: rest.slice(1), isQuoted: true });
+                        continue;
+                    }
+                    const allBoolShorts = Array.from(rest).every(ch => {
+                        const s = shortMap.get(ch);
+                        if (!s) return false;
+                        const t = s.def.type || (s.def.hasArg ? "string" : "boolean");
+                        return t === "boolean" || t === "typeFlag";
+                    });
+                    if (allBoolShorts) {
+                        for (const ch of rest) {
+                            expanded.push({ text: "-" + ch, isQuoted: false });
+                        }
+                        continue;
+                    }
                 }
             }
-
-            if (optType === "number") {
-                const num = Number(val);
-                flags[key] = isNaN(num) ? val : num;
-            } else if (optType === "string") {
-                flags[key] = String(val);
-            } else {
-                flags[key] = val;
-            }
-
-            if (Array.isArray(def.enum) && !def.enum.includes(flags[key])) {
-                errors.push(`Invalid value '${flags[key]}' for ${flagName}. Expected: ${def.enum.join(", ")}`);
-            }
+            expanded.push(tok);
         }
 
+        if (parser && typeof parser.getopt === "function") {
+            return parser.getopt(expanded, spec);
+        }
         return {
-            flags,
-            operands,
-            target: operands.join(" ").trim(),
-            errors,
-            hasFlag: (name) => flags[name] !== undefined && flags[name] !== false
+            flags: {},
+            operands: expanded.map(t => t.text),
+            target: expanded.map(t => t.text).join(" ").trim(),
+            errors: [],
+            hasFlag: () => false,
+            isPresent: () => false
         };
     }
 
@@ -858,6 +1927,11 @@ description: {1 concise sentence narrative summary}
         help:    { short: "h", aliases: ["?"], type: "boolean" },
         info:    { short: "i", aliases: ["diag", "diagnostics", "debug", "sysinfo"], type: "boolean" },
         abort:   { short: "a", aliases: ["cancel", "stop"], type: "boolean" },
+        scan:    { short: "s", aliases: ["check", "candidates", "list"], type: "boolean" },
+        next:    { short: "n", aliases: ["generate-next"], type: "boolean" },
+        trigger: { aliases: ["card-trigger"], type: "string", enum: ["auto", "manual"] },
+        manual:  { type: "boolean" },
+        auto:    { type: "boolean" },
         mode:    { short: "m", type: "string", enum: ["entity", "classic"] },
         preset:  { short: "P", type: "string", enum: ["standard", "lite", "authoring", "custom"] },
         header:  { type: "string" },
@@ -1430,7 +2504,9 @@ description: {1 concise sentence narrative summary}
     const Words = hoistWords();
     const StringsHashed = hoistStringsHashed();
     const Internal = hoistInternal();
-    const AC_OC_CARD_TITLE = "\uD83D\uDDC2\uFE0F Auto-Cards Task — do not edit";
+    const AC_OC_CARD_TITLE = "Auto-Cards Task — do not edit";
+    const SYS_CONFIG_TYPE = "SysConfig";
+    const SYS_TASK_TYPE = "SysTask";
     // AutoCards has an explicitly immutable domain: HOOK, TEXT, and STOP
     const HOOK = inHook;
     const TEXT = ((typeof inText === "string") && inText) || "\n";
@@ -1586,7 +2662,7 @@ description: {1 concise sentence narrative summary}
                 "operatingMode", "ECContextHeader", "autoTypeCards", "trimPhraseFragStory", "trimDelimiterFragStory", "stripAsterisksStory", "prettifyEmDashesStory", "normalizeWhitespaceStory",
                 "SCContainerize", "SCContainerOpen", "SCContainerClose", "SCContainerAIBeginSentinel", "SCContainerAIEndSentinel",
                 "showDebugData", "showDebugDataSCRawAIEntry", "showDebugDataSCRawAIMemory", "generationPrompt", "compressionPrompt", "defaultCardType",
-                "ECPreset", "ECAutoPreset", "manualBypassTitleFilters", "filterCommonEntities", "cleanPromptOnCardGen", "progressDisplay"
+                "ECPreset", "ECAutoPreset", "manualBypassTitleFilters", "filterCommonEntities", "cleanPromptOnCardGen", "progressDisplay", "cardCreationTrigger"
             ],
             signal: [
                 "emergencyHalt", "forceToggle", "overrideBans", "swapControlCards", "recheckRetryOrErase", "maxChars", "outputReplacement", "upstreamError"
@@ -2952,32 +4028,54 @@ description: {1 concise sentence narrative summary}
             }));
         }
     } 
-    else if (AC.config.doAC) {
-        // Auto-Cards is currently enabled
+    else {
+        // Auto-Cards main lifecycle dispatcher
         // "text" represents the original text which was present before any scripts were executed
         // "TEXT" represents the script-modified version of "text" which AutoCards was called with
         // This dual scheme exists to ensure Auto-Cards is safely compatible with other scripts
         switch(HOOK) {
         case "input": {
+            if (typeof state === "object" && state) {
+                delete state._aid_foreign_slash;
+            }
             // AutoCards was called within the input modifier
-            if ((AC.config.deleteAllAutoCards === false) && /CONFIRM\s*DELETE/i.test(TEXT)) {
+            const cmdText = (/\/\s*(?:A|E)\s*C/i.test(TEXT)) ? TEXT : text;
+            if (AC.config.doAC && (AC.config.deleteAllAutoCards === false) && /CONFIRM\s*DELETE/i.test(TEXT)) {
                 CODOMAIN.initialize("CONFIRM DELETE -> Success!");
-            } else if (/\/\s*(?:A|E)\s*C/i.test((/\/\s*(?:A|E)\s*C/i.test(TEXT)) ? TEXT : text)) {
-                CODOMAIN.initialize(doPlayerCommands((/\/\s*(?:A|E)\s*C/i.test(TEXT)) ? TEXT : text));
-            } else if (TEXT.startsWith(" ") && readPastAction(0).text.endsWith("\n")) {
-                // Just a simple little formatting bugfix for regular AID story actions
-                CODOMAIN.initialize(getPrecedingNewlines() + TEXT.replace(/^\s+/, ""));
+            } else if (/\/\s*(?:A|E)\s*C/i.test(cmdText)) {
+                CODOMAIN.initialize(doPlayerCommands(cmdText));
             } else {
-                CODOMAIN.initialize(TEXT);
+                const rawSlashProbe = ((typeof TEXT === "string" && TEXT) ? TEXT : (typeof text === "string" ? text : "")).trim()
+                    .replace(/^>\s*(?:You\s+(?:say,?\s*["“]?)?)?/i, "")
+                    .replace(/["”.!?\s]+$/, "");
+                if (/^\/[a-z]/i.test(rawSlashProbe) && !/^\/\s*(?:e|a)\s*c(?:\s|$)/i.test(rawSlashProbe)) {
+                    if (typeof state === "object" && state) {
+                        state._aid_foreign_slash = true;
+                    }
+                }
+                if (AC.config.doAC && TEXT.startsWith(" ") && readPastAction(0).text.endsWith("\n")) {
+                    // Just a simple little formatting bugfix for regular AID story actions
+                    CODOMAIN.initialize(getPrecedingNewlines() + TEXT.replace(/^\s+/, ""));
+                } else {
+                    CODOMAIN.initialize(TEXT);
+                }
             }
             break; }
         case "context": {
             // AutoCards was called within the context modifier
             advanceChronometer();
-            // Get or construct the "Configure Auto-Cards" story card
+            const wasDoAC = Boolean(AC.config.doAC);
+            const wasJustForceEnabledZeroPct = (!wasDoAC && AC.signal.forceToggle === true && typeof AC.signal.outputReplacement === "string" && AC.signal.outputReplacement.includes("(0%)"));
+            // Get or construct persistent SysConfig cards ("Auto-Cards [ON|OFF]" & "Entity Cards [ON|OFF]")
             const configureCardTemplate = getConfigureCardTemplate();
-            const configureCard = getSingletonCard(true, configureCardTemplate);
-            banTitle(configureCardTemplate.title);
+            const legacyEnableTemplate = O.f({
+                type: SYS_CONFIG_TYPE,
+                title: "Edit to enable \nAuto-Cards",
+                keys: getControlVariants().enable.keys,
+            });
+            const configureCard = getSingletonCard(true, configureCardTemplate, legacyEnableTemplate);
+            banTitle("Auto-Cards");
+            banTitle("Entity Cards");
             pinAndSortCards(configureCard);
             processECConfigureCard();
             const bansOverwritten = (0 < AC.signal.overrideBans);
@@ -3060,13 +4158,35 @@ description: {1 concise sentence narrative summary}
                     configureCard.description = getConfigureCardDescription();
                     configureCard.entry = getConfigureCardEntry();
                     const defaultSettings = extractSettings(configureCard.entry);
-                    if ((DEFAULT_DO_AC === false) || (userSettings.disableautocards === true)) {
-                        defaultSettings.disableautocards = true;
+                    if ((DEFAULT_DO_AC === false) || (userSettings.disableautocards === true) || (userSettings.enableautocards === false)) {
+                        defaultSettings.enableautocards = false;
                     }
                     notify("Restoring all settings and prompts to their default values");
                     return defaultSettings;
                 })());
                 O.f(oldConfig);
+                if (typeof settings.enableautocards === "boolean" && (AC.signal.forceToggle === null)) {
+                    if (settings.enableautocards !== AC.config.doAC) {
+                        AC.config.doAC = settings.enableautocards;
+                        if (!AC.config.doAC) deactivateOCTaskCard();
+                        notify(AC.config.doAC
+                            ? "Enabled! Auto-Cards is now [ON]"
+                            : "Disabled! Auto-Cards is now [OFF] (card preserved)");
+                    }
+                } else if ((settings.disableautocards === true) && (AC.signal.forceToggle !== true) && AC.config.doAC) {
+                    AC.config.doAC = false;
+                    deactivateOCTaskCard();
+                    notify("Disabled! Auto-Cards is now [OFF] (card preserved)");
+                }
+                if (typeof settings.cardcreationtrigger === "string") {
+                    const reqTrig = settings.cardcreationtrigger.toLowerCase().trim();
+                    if ((reqTrig === "auto" || reqTrig === "manual") && (reqTrig !== AC.config.cardCreationTrigger)) {
+                        AC.config.cardCreationTrigger = reqTrig;
+                        notify(reqTrig === "manual"
+                            ? "Card creation trigger set to: manual (use /ec --scan and /ec --next)"
+                            : "Card creation trigger set to: auto");
+                    }
+                }
                 if ((settings.deleteallautomaticstorycards === true) && (AC.config.deleteAllAutoCards === null)) {
                     AC.config.deleteAllAutoCards = true;
                 } else if (settings.showdetailedguide === true) {
@@ -3306,13 +4426,7 @@ description: {1 concise sentence narrative summary}
                     notify("Logging raw ai memory data has been set to: \"" + cfg + "\"");
                 }
 
-                if ((settings.disableautocards === true) && (AC.signal.forceToggle !== true)) {
-                    disableAutoCards();
-                    break;
-                } else {
-                    // Apply the new card entry and proceed to implement Auto-Cards onContext
-                    configureCard.entry = getConfigureCardEntry();
-                }
+                configureCard.entry = getConfigureCardEntry();
 
                 function parseConfig(settingsKey, expectedType, configKey) {
                     cfg = findSettingValue(settingsKey);
@@ -3393,12 +4507,49 @@ description: {1 concise sentence narrative summary}
                 }
 
             }
-            if (AC.signal.forceToggle === false) {
+            if (AC.signal.forceToggle === true && !AC.config.doAC) {
+                AC.config.doAC = true;
+                notify("Enabled! Auto-Cards is now [ON]");
+            } else if (AC.signal.forceToggle === false && AC.config.doAC) {
+                AC.config.doAC = false;
                 deactivateOCTaskCard();
-                disableAutoCards();
-                break;
+                notify("Disabled! Auto-Cards is now [OFF] (card preserved)");
             }
             AC.signal.forceToggle = null;
+            AC.signal.swapControlCards = false;
+            configureCard.type = SYS_CONFIG_TYPE;
+            configureCard.title = getControlVariants().configure.title;
+            configureCard.entry = getConfigureCardEntry();
+            configureCard.description = getConfigureCardDescription();
+            {
+                const ecTplNow = getECConfigureCardTemplate();
+                const ecCardNow = getSingletonCard(true, ecTplNow);
+                if (ecCardNow) {
+                    ecCardNow.type = SYS_CONFIG_TYPE;
+                    ecCardNow.title = ecTplNow.title;
+                }
+            }
+            if (!AC.config.doAC || wasJustForceEnabledZeroPct) {
+                let context = TEXT;
+                if (isAwaitingGeneration() || isPendingGeneration() || isPendingCompression() || (AC.signal.outputReplacement !== "" && !(typeof state === "object" && state && state._aid_system_command))) {
+                    if (cscp && typeof cscp.claimTask === "function") {
+                        try { cscp.claimTask("card-generation", { slotUid, moduleName: "entity-cards", priority: 20 }); } catch (_) {}
+                    }
+                    context = context.replace(/<SYSTEM>\s*(?:#\s*OPERATING ENVIRONMENT|##\s*1\)\s*THOUGHT-WRITING FORMAT)[\s\S]*?<\/SYSTEM>\s*/gi, "");
+                    deactivateInnerEntityThoughtCard();
+                    markOCTaskCardActiveNonOC(AC.generation.pending[0]?.title || AC.generation.workpiece?.title || "card");
+                } else {
+                    deactivateOCTaskCard();
+                    if (typeof state === "object" && state && state.InnerSelf && state.InnerSelf.AC) {
+                        state.InnerSelf.AC.event = false;
+                    }
+                }
+                if ((AC.config.operatingMode === "entity") && (AC.config.ECContextHeader)) {
+                    context = context.replace(/^World Lore:$/m, AC.config.ECContextHeader);
+                }
+                CODOMAIN.initialize(context);
+                break;
+            }
             if (0 < AC.chronometer.postpone) {
                 deactivateOCTaskCard();
                 CODOMAIN.initialize(TEXT);
@@ -4015,15 +5166,33 @@ description: {1 concise sentence narrative summary}
             let isCompressing = false;
             let activeTaskPrompt = "";
             if (isPendingGeneration()) {
+                if (cscp && typeof cscp.claimTask === "function") {
+                    try { cscp.claimTask("card-generation", { slotUid, moduleName: "entity-cards", priority: 20 }); } catch (_) {}
+                }
                 promptGeneration();
             } else if (isAwaitingGeneration()) {
+                if (cscp && typeof cscp.claimTask === "function") {
+                    try { cscp.claimTask("card-generation", { slotUid, moduleName: "entity-cards", priority: 20 }); } catch (_) {}
+                }
                 AC.generation.workpiece = AC.generation.pending.shift();
                 promptGeneration();
             } else if (isPendingCompression()) {
+                if (cscp && typeof cscp.claimTask === "function") {
+                    try { cscp.claimTask("card-compression", { slotUid, moduleName: "entity-cards", priority: 20 }); } catch (_) {}
+                }
                 promptCompression();
             } else if (AC.signal.recheckRetryOrErase) {
                 // Do nothing 😜
             } else if ((AC.generation.cooldown <= 0) && (0 < AC.database.titles.candidates.length)) {
+                const isForeignCmd = Boolean(cscp && typeof cscp.isForeignCommand === "function" && cscp.isForeignCommand(slotUid, "entity-cards"));
+                const isForeignTsk = Boolean(cscp && typeof cscp.isForeignTask === "function" && cscp.isForeignTask(slotUid, "entity-cards"));
+                const isOwnCmdTurn = Boolean(typeof state === "object" && state && state._aid_system_command);
+                const isForeignSlash = Boolean(typeof state === "object" && state && state._aid_foreign_slash);
+                const canStartSpontaneous = !STOP && !isOwnCmdTurn && !isForeignSlash && !isForeignCmd && !isForeignTsk
+                    && (AC.config.cardCreationTrigger !== "manual")
+                    && (!cscp || typeof cscp.claimTask !== "function"
+                        || cscp.claimTask("card-generation", { slotUid, moduleName: "entity-cards", priority: 10 }).granted);
+                if (canStartSpontaneous) {
                 // Prepare to automatically construct a new plot-relevant story card by selecting a title
                 let selectedTitle = (function() {
                     if (AC.database.titles.candidates.length === 1) {
@@ -4086,6 +5255,7 @@ description: {1 concise sentence narrative summary}
                     promptGeneration();
                 } else if (isPendingCompression()) {
                     promptCompression();
+                }
                 }
             } else if (
                 (AC.chronometer.step || forceStep)
@@ -4160,7 +5330,7 @@ description: {1 concise sentence narrative summary}
                 state.InnerSelf.AC.event = true;
                 context = context.replaceAll(isGenerating ? "%@GEN@%" : "%@COM@%", "");
                 // Remove any upstream Inner Entity / Inner Self thought task prompt if Inner Entity ran in an earlier slot
-                context = context.replace(/<SYSTEM>\s*#\s*OPERATING ENVIRONMENT[\s\S]*?<\/SYSTEM>\s*/gi, "");
+                context = context.replace(/<SYSTEM>\s*(?:#\s*OPERATING ENVIRONMENT|##\s*1\)\s*THOUGHT-WRITING FORMAT)[\s\S]*?<\/SYSTEM>\s*/gi, "");
                 deactivateInnerEntityThoughtCard();
                 const targetTitle = isGenerating ? AC.generation.workpiece.title : AC.compression.vanityTitle;
                 if (isCacheEfficient()) {
@@ -4170,6 +5340,9 @@ description: {1 concise sentence narrative summary}
                 }
             } else {
                 deactivateOCTaskCard();
+                if (typeof state === "object" && state && state.InnerSelf && state.InnerSelf.AC) {
+                    state.InnerSelf.AC.event = false;
+                }
             }
             if ((AC.config.operatingMode === "entity") && (AC.config.ECContextHeader)) {
                 context = context.replace(/^World Lore:$/m, AC.config.ECContextHeader);
@@ -4323,23 +5496,17 @@ description: {1 concise sentence narrative summary}
                 maxTurn = boundInteger(candidate[candidate.length - 1], maxTurn);
                 return;
             }
-            function disableAutoCards() {
-                AC.signal.forceToggle = null;
-                // Auto-Cards has been disabled
-                AC.config.doAC = false;
-                // Deconstruct the "Configure Auto-Cards" story card
-                unbanTitle(configureCardTemplate.title);
-                eraseCard(configureCard);
-                // Signal the construction of "Edit to enable Auto-Cards" during the next onOutput hook
-                AC.signal.swapControlCards = true;
-                // Post a success message
-                notify("Disabled! Use the \"Edit to enable Auto-Cards\" story card to undo");
-                CODOMAIN.initialize(TEXT);
-                return;
-            }
             break; }
         case "output": {
             // AutoCards was called within the output modifier
+            if (!AC.config.doAC) {
+                promoteAmnesia();
+                if (permitOutput()) {
+                    CODOMAIN.initialize(TEXT);
+                }
+                concludeOutputBlock(null);
+                break;
+            }
 
             if (AC.config.showDebugDataSCRawAIEntry) {
                 logEvent("OUTPUT: Raw AI Output (TEXT): " + TEXT); //
@@ -4844,13 +6011,7 @@ description: {1 concise sentence narrative summary}
             } else if (permitOutput()) {
                 CODOMAIN.initialize(output);
             }
-            concludeOutputBlock((function() {
-                if (AC.signal.swapControlCards) {
-                    return getConfigureCardTemplate();
-                } else {
-                    return null;
-                }
-            })())
+            concludeOutputBlock(null);
             function postOutputMessage(textClone, ratio) {
                 if (!permitOutput()) {
                     // Do nothing
@@ -5014,80 +6175,6 @@ description: {1 concise sentence narrative summary}
             return str.replace(/(?<!^\s*)(?: - | ?– ?)(?!\s*$)/g, "—");
         }
             */
-    } else {
-        // Auto-Cards is currently disabled
-        switch(HOOK) {
-        case "input": {
-            const cmdText = (/\/\s*(?:A|E)\s*C/i.test(TEXT)) ? TEXT : text;
-            if (/\/\s*(?:A|E)\s*C/i.test(cmdText)) {
-                CODOMAIN.initialize(doPlayerCommands(cmdText));
-            } else {
-                CODOMAIN.initialize(TEXT);
-            }
-            break; }
-        case "context": {
-            // AutoCards was called within the context modifier
-            advanceChronometer();
-            // Get or construct the "Edit to enable Auto-Cards" story card
-            const enableCardTemplate = getEnableCardTemplate();
-            const enableCard = getSingletonCard(true, enableCardTemplate);
-            banTitle(enableCardTemplate.title);
-            pinAndSortCards(enableCard);
-            if (AC.signal.forceToggle) {
-                enableAutoCards();
-            } else if (enableCard.entry !== enableCardTemplate.entry) {
-                if ((extractSettings(enableCard.entry)?.enableautocards === true) && (AC.signal.forceToggle !== false)) {
-                    // Use optional chaining to check the existence of enableautocards before accessing its value
-                    enableAutoCards();
-                } else {
-                    // Repair the damaged card entry
-                    enableCard.entry = enableCardTemplate.entry;
-                }
-            }
-            AC.signal.forceToggle = null;
-            let context = TEXT;
-            if (isAwaitingGeneration() || isPendingGeneration() || isPendingCompression() || (AC.signal.outputReplacement !== "")) {
-                context = context.replace(/<SYSTEM>\s*#\s*OPERATING ENVIRONMENT[\s\S]*?<\/SYSTEM>\s*/gi, "");
-                deactivateInnerEntityThoughtCard();
-                markOCTaskCardActiveNonOC(AC.generation.pending[0]?.title || AC.generation.workpiece?.title || "card");
-            } else {
-                deactivateOCTaskCard();
-            }
-            if ((AC.config.operatingMode === "entity") && (AC.config.ECContextHeader)) {
-                context = context.replace(/^World Lore:$/m, AC.config.ECContextHeader);
-            }
-            CODOMAIN.initialize(context);
-            function enableAutoCards() {
-                // Auto-Cards has been enabled
-                AC.config.doAC = true;
-                // Deconstruct the "Edit to enable Auto-Cards" story card
-                unbanTitle(enableCardTemplate.title);
-                eraseCard(enableCard);
-                // Signal the construction of "Configure Auto-Cards" during the next onOutput hook
-                AC.signal.swapControlCards = true;
-                // Post a success message
-                notify("Enabled! You may now edit the \"Configure Auto-Cards\" story card");
-                return;
-            }
-            break; }
-        case "output": {
-            // AutoCards was called within the output modifier
-            promoteAmnesia();
-            if (permitOutput()) {
-                CODOMAIN.initialize(TEXT);
-            }
-            concludeOutputBlock((function() {
-                if (AC.signal.swapControlCards) {
-                    return getEnableCardTemplate();
-                } else {
-                    return null;
-                }
-            })());
-            break; }
-        default: {
-            CODOMAIN.initialize(TEXT);
-            break; }
-        }
     }
     function hoistConst() { return (class Const {
         // This helps me debug stuff uwu
@@ -6106,9 +7193,12 @@ description: {1 concise sentence narrative summary}
                     checkRemaining();
                     continue;
                 }
+                if ((card.type === SYS_CONFIG_TYPE) || (card.type === SYS_TASK_TYPE)) {
+                    continue;
+                }
                 // An ideal auto-card's entry starts with "{title: Example of Greatness}" (example)
                 // An ideal auto-card's description contains "{updates: true, limit: 3200}" (example)
-                if (checkPlurals(denumberName(card.title.replace("\n", "")), t => (isSystemBanned(t) || Internal.getBannedTitles().map(b => b.toLowerCase()).includes(t)))) {
+                if (checkPlurals(denumberName(stripStatusBadge(card.title.replace("\n", ""))), t => (isSystemBanned(t) || Internal.getBannedTitles().map(b => b.toLowerCase()).includes(t)))) {
                     checkRemaining();
                     continue;
                 } else if (!card.keys.includes(",")) {
@@ -6503,6 +7593,8 @@ description: {1 concise sentence narrative summary}
             doAC: check(DEFAULT_DO_AC),
             // Operating mode: "entity" (Entity Cards) or "classic" (Classic Auto-Cards)
             operatingMode: mode,
+            // Card creation trigger: "auto" (spontaneous after cooldown) or "manual" (only /ec --next or /ec <Title>)
+            cardCreationTrigger: (typeof DEFAULT_CARD_CREATION_TRIGGER === "string" && /^manual$/i.test(DEFAULT_CARD_CREATION_TRIGGER.trim())) ? "manual" : "auto",
             // Header to replace "World Lore:" in context
             ECContextHeader: check(DEFAULT_EC_CONTEXT_HEADER, "Named Entities (NER):", "string"),
             // Entity Cards Presets
@@ -6708,22 +7800,10 @@ description: {1 concise sentence narrative summary}
         }
         return keys;
     }
-    function getEnableCardTemplate() {
-        const names = getControlVariants().enable;
-        return O.f({
-            type: AC.config.defaultCardType,
-            title: names.title,
-            keys: names.keys,
-            entry: prose(
-                "> Auto-Cards automatically creates and updates plot-relevant story cards while you play. To enable this system, simply edit the \"false\" below to say \"true\" instead!",
-                "> Enable Auto-Cards: false"),
-            description: "Perform any Do/Say/Story/Continue action within your adventure to apply this change!"
-        });
-    }
     function getConfigureCardTemplate() {
         const names = getControlVariants().configure;
         return O.f({
-            type: AC.config.defaultCardType,
+            type: SYS_CONFIG_TYPE,
             title: names.title,
             keys: names.keys,
             entry: getConfigureCardEntry(),
@@ -6734,8 +7814,9 @@ description: {1 concise sentence narrative summary}
         const isEntity = (AC.config.operatingMode === "entity");
         return prose(
             "> Auto-Cards / Entity Cards automatically creates and updates plot-relevant story cards while you play. Configure settings by replacing \"false\" with \"true\" (and vice versa) or by adjusting numbers/strings.",
-            "> Disable Auto-Cards: false",
+            "> Enable Auto-Cards: " + AC.config.doAC,
             "> Operating Mode: " + (isEntity ? "Entity Cards" : "Classic Auto-Cards"),
+            "> Card creation trigger: " + AC.config.cardCreationTrigger,
             "> Show detailed guide: false",
             "> Delete all automatic story cards: false",
             "> Reset all config settings and prompts: false",
@@ -6779,7 +7860,7 @@ description: {1 concise sentence narrative summary}
     function getECConfigureCardTemplate() {
         const names = getControlVariants().configureEC;
         return O.f({
-            type: AC.config.defaultCardType,
+            type: SYS_CONFIG_TYPE,
             title: names.title,
             keys: names.keys,
             entry: getECConfigureCardEntry(),
@@ -6842,8 +7923,8 @@ description: {1 concise sentence narrative summary}
         AC.config.defaultEntryLimit = validateEntryLimit(isNowEntity ? DEFAULT_EC_GENERATED_ENTRY_LIMIT : DEFAULT_GENERATED_ENTRY_LIMIT);
 
         // Sync master card
-        const masterTitle = getControlVariants().configure.title;
-        const masterCard = Internal.getCard(c => c && c.title === masterTitle);
+        const masterTemplate = getConfigureCardTemplate();
+        const masterCard = Internal.getCard(c => c && matchesSysCard(c, masterTemplate));
         if (masterCard) {
             masterCard.entry = masterCard.entry.replace(
                 /(?:>\s*)?(?:\*EC\s+)?Operating Mode:\s*[^\n]+/i,
@@ -6856,15 +7937,19 @@ description: {1 concise sentence narrative summary}
             masterCard.description = getConfigureCardDescription();
         }
 
-        // Sync companion card non-destructively
+        // Sync companion card non-destructively (always persistent in SysConfig)
         const ecTemplate = getECConfigureCardTemplate();
-        banTitle(ecTemplate.title);
-        const ecCard = getSingletonCard(isNowEntity, ecTemplate);
-        if (ecCard && ecCard.entry) {
-            ecCard.entry = ecCard.entry.replace(
-                /(?:>\s*)?Status:\s*[^\n]+/i,
-                "> Status: " + (isNowEntity ? "Active" : "Inactive")
-            );
+        banTitle(stripStatusBadge(ecTemplate.title));
+        const ecCard = getSingletonCard(true, ecTemplate);
+        if (ecCard) {
+            ecCard.title = ecTemplate.title;
+            ecCard.type = SYS_CONFIG_TYPE;
+            if (ecCard.entry) {
+                ecCard.entry = ecCard.entry.replace(
+                    /(?:>\s*)?Status:\s*[^\n]+/i,
+                    "> Status: " + (isNowEntity ? "Active" : "Inactive")
+                );
+            }
         }
 
         notify("Operating Mode set to: " + (isNowEntity ? "Entity Cards" : "Classic Auto-Cards"));
@@ -6872,10 +7957,10 @@ description: {1 concise sentence narrative summary}
     function processECConfigureCard() {
         const isEntity = (AC.config.operatingMode === "entity");
         const ecTemplate = getECConfigureCardTemplate();
-        banTitle(ecTemplate.title);
+        banTitle(stripStatusBadge(ecTemplate.title));
 
-        // In entity mode: allow construction. In classic mode: retrieve only if it exists.
-        const ecCard = getSingletonCard(isEntity, ecTemplate);
+        // Persistent single companion card in SysConfig regardless of operatingMode or doAC
+        const ecCard = getSingletonCard(true, ecTemplate);
         if (!ecCard) return;
 
         // Auto-detect model preset if enabled and not already customized
@@ -6892,9 +7977,9 @@ description: {1 concise sentence narrative summary}
         }
 
         // Pin companion card directly beneath master card if pinned
-        if (isEntity && AC.config.pinConfigureCard && (storyCards.length >= 2)) {
-            const masterTitle = getControlVariants().configure.title;
-            const masterIdx = storyCards.findIndex(c => c && c.title === masterTitle);
+        if (AC.config.pinConfigureCard && (storyCards.length >= 2)) {
+            const masterTemplate = getConfigureCardTemplate();
+            const masterIdx = storyCards.findIndex(c => c && matchesSysCard(c, masterTemplate));
             const ecIdx = storyCards.indexOf(ecCard);
             if (masterIdx !== -1 && ecIdx !== -1 && ecIdx !== masterIdx + 1) {
                 storyCards.splice(ecIdx, 1);
@@ -7019,39 +8104,46 @@ description: {1 concise sentence narrative summary}
             ecCard.description = getECConfigureCardDescription();
         }
     }
-    // Returns the template-specified singleton card (or secondary varient) after:
+    function matchesSysCard(card, templateCard) {
+        if (!card || typeof card !== "object" || !templateCard) return false;
+        const cleanKeys = stripCrossSlotStamp(card.keys);
+        if (templateCard.keys && cleanKeys === templateCard.keys) return true;
+        const cTitle = String(card.title || "");
+        const tBase = stripStatusBadge(templateCard.title).toLowerCase();
+        const cBase = stripStatusBadge(cTitle).toLowerCase();
+        if ((card.type === SYS_CONFIG_TYPE || card.type === SYS_TASK_TYPE) && cBase === tBase) return true;
+        if (card.title === templateCard.title && cBase === tBase && templateCard.type !== SYS_CONFIG_TYPE) return true;
+        if (/^(?:Configure|Edit to enable)\s+/i.test(cTitle)) {
+            const legacyBase = stripStatusBadge(cTitle).replace(/^Configure\s+/i, "").trim().toLowerCase();
+            if (legacyBase === tBase || cBase === tBase) return true;
+        }
+        return false;
+    }
+    // Returns the template-specified singleton card (or secondary variant) after:
     // 1) Erasing all inferior duplicates
-    // 2) Repairing damaged titles and keys
+    // 2) Repairing damaged types, titles and keys
     // 3) Constructing a new singleton card if it doesn't exist
     function getSingletonCard(allowConstruction, templateCard, secondaryCard) {
         let singletonCard = null;
         const excessCards = [];
         for (const card of storyCards) {
             O.s(card);
+            if (!matchesSysCard(card, templateCard)) continue;
             const cleanKeys = stripCrossSlotStamp(card.keys);
+            const exactTitleAndKeys = (stripStatusBadge(card.title) === stripStatusBadge(templateCard.title)) && (cleanKeys === templateCard.keys);
             if (singletonCard === null) {
-                if ((card.title === templateCard.title) || (cleanKeys === templateCard.keys)) {
-                    // The first potentially valid singleton card candidate to be found
-                    singletonCard = card;
-                }
-            } else if (card.title === templateCard.title) {
-                if (cleanKeys === templateCard.keys) {
-                    excessCards.push(singletonCard);
-                    singletonCard = card;
-                } else {
-                    eraseInferiorDuplicate();
-                }
-            } else if (cleanKeys === templateCard.keys) {
-                eraseInferiorDuplicate();
-            }
-            function eraseInferiorDuplicate() {
-                if ((singletonCard.title === templateCard.title) && (stripCrossSlotStamp(singletonCard.keys) === templateCard.keys)) {
+                singletonCard = card;
+            } else if (exactTitleAndKeys) {
+                excessCards.push(singletonCard);
+                singletonCard = card;
+            } else {
+                const prevExact = (stripStatusBadge(singletonCard.title) === stripStatusBadge(templateCard.title)) && (stripCrossSlotStamp(singletonCard.keys) === templateCard.keys);
+                if (prevExact) {
                     excessCards.push(card);
                 } else {
                     excessCards.push(singletonCard);
                     singletonCard = card;
                 }
-                return;
             }
         }
         if (singletonCard === null) {
@@ -7063,13 +8155,22 @@ description: {1 concise sentence narrative summary}
             if (allowConstruction && (singletonCard === null)) {
                 // Construct a new singleton card from the given template
                 singletonCard = constructCard(templateCard);
+            } else if (singletonCard !== null) {
+                const rawStamp = extractCrossSlotStampRaw(singletonCard.keys);
+                if (singletonCard.type !== templateCard.type) singletonCard.type = templateCard.type;
+                if (singletonCard.title !== templateCard.title) singletonCard.title = templateCard.title;
+                if (stripCrossSlotStamp(singletonCard.keys) !== templateCard.keys) singletonCard.keys = templateCard.keys + rawStamp;
             }
         } else {
             const rawStamp = extractCrossSlotStampRaw(singletonCard.keys);
+            if (singletonCard.type !== templateCard.type) {
+                singletonCard.type = templateCard.type;
+            }
             if (singletonCard.title !== templateCard.title) {
-                // Repair any damage to the singleton card's title
+                // Repair any damage or update status badge on the singleton card's title
                 singletonCard.title = templateCard.title;
-            } else if (stripCrossSlotStamp(singletonCard.keys) !== templateCard.keys) {
+            }
+            if (stripCrossSlotStamp(singletonCard.keys) !== templateCard.keys) {
                 // Repair any damage to the singleton card's keys while preserving cross-slot stamp
                 singletonCard.keys = templateCard.keys + rawStamp;
             }
@@ -7078,8 +8179,11 @@ description: {1 concise sentence narrative summary}
                 eraseCard(card);
             }
             if (secondaryCard) {
-                // A secondary card match cannot be allowed to persist
-                eraseCard(getSingletonCard(false, secondaryCard));
+                // A secondary card match cannot be allowed to persist as a duplicate
+                let secMatch;
+                while ((secMatch = getSingletonCard(false, secondaryCard)) && secMatch !== singletonCard) {
+                    eraseCard(secMatch);
+                }
             }
         }
         return singletonCard;
@@ -7139,6 +8243,37 @@ description: {1 concise sentence narrative summary}
             .toLowerCase()
         ) === titleKey)), false, titleKey];
     }
+    function getRankedCandidates() {
+        const raw = Array.isArray(AC?.database?.titles?.candidates) ? AC.database.titles.candidates : [];
+        if (raw.length === 0) return [];
+        let cMin = Number.MAX_SAFE_INTEGER;
+        let cMax = 0;
+        for (const c of raw) {
+            if (!Array.isArray(c) || c.length < 2) continue;
+            if (c[1] < cMin) cMin = c[1];
+            if (c[c.length - 1] > cMax) cMax = c[c.length - 1];
+        }
+        if (cMin > cMax) cMin = 0;
+        const turnRange = boundInteger(1, cMax - cMin);
+        const exp = Math.log10(turnRange) + 1.85;
+        const ranked = [];
+        for (const c of raw) {
+            if (!Array.isArray(c) || c.length < 2) continue;
+            const title = String(c[0] || "").trim();
+            if (!title || isUsedOrBanned(title, false)) continue;
+            const turns = c.slice(1);
+            const score = turns.reduce((sum, t) => sum + Math.pow(((t - cMin) / turnRange) + 1, exp), 0);
+            ranked.push({
+                title,
+                mentions: turns.length,
+                firstTurn: turns[0],
+                lastTurn: turns[turns.length - 1],
+                score
+            });
+        }
+        ranked.sort((a, b) => (b.score - a.score) || (b.lastTurn - a.lastTurn));
+        return ranked;
+    }
     function doPlayerCommands(input) {
         let result = "";
         let isGetoptCommand = false;
@@ -7189,9 +8324,9 @@ description: {1 concise sentence narrative summary}
                 logEvent(`/${cmdPrefix}`);
             } else {
                 const cli = parseCommandLine(requestTitle);
-                if (cli.flags.version || cli.flags.help || cli.flags.info || cli.flags.abort || cli.flags.mode !== undefined || cli.flags.preset !== undefined || cli.flags.header !== undefined || cli.flags.redoAll || (!cli.title && (cli.flags.entityType || cli.flags.redo))) {
+                if (cli.flags.version || cli.flags.help || cli.flags.info || cli.flags.abort || cli.flags.scan || cli.flags.manual || cli.flags.auto || cli.flags.trigger !== undefined || cli.flags.mode !== undefined || cli.flags.preset !== undefined || cli.flags.header !== undefined || cli.flags.redoAll || (!cli.title && (cli.flags.entityType || cli.flags.redo))) {
                     isGetoptCommand = true;
-                } else {
+                } else if (!cli.flags.next) {
                     isCardGenCommand = true;
                 }
                 const getoptDiag = (typeof globalThis.AIDGetopt?.diag === "function")
@@ -7201,36 +8336,35 @@ description: {1 concise sentence narrative summary}
                         : (typeof (globalThis.AID_MODULES?.["aid-getopt"] || globalThis.AID_MODULES?.["getopt-aid"])?.diag === "function"
                             ? (globalThis.AID_MODULES["aid-getopt"] || globalThis.AID_MODULES["getopt-aid"]).diag()
                             : "AID-Getopt v1.0.0");
-                if (cli.flags.version) {
-                    const gitHash = (typeof globalThis.INNER_ENTITY_GIT_HASH === "string" && globalThis.INNER_ENTITY_GIT_HASH)
-                        || (typeof EC_BUILD_GIT_HASH === "string" && EC_BUILD_GIT_HASH)
-                        || "f4cfb67";
-                    const buildTime = (typeof globalThis.INNER_ENTITY_BUILD_TIME === "string" && globalThis.INNER_ENTITY_BUILD_TIME)
-                        || (typeof EC_BUILD_TIMESTAMP === "string" && EC_BUILD_TIMESTAMP)
-                        || "2026-11-06 05:05 UTC";
-                    const isIE = (typeof globalThis.InnerEntity === "function" || typeof globalThis.INNER_ENTITY_BUILD === "string");
-                    const buildName = isIE
-                        ? `Inner Entity ${globalThis.INNER_ENTITY_BUILD || "Ver.2_8_0-IE"} [${globalThis.INNER_ENTITY_FLAVOR || "entity"}]`
-                        : `Entity Cards Ver.${typeof EC_BUILD_VERSION === "string" ? EC_BUILD_VERSION : "2.8.0"}-EC`;
-                    result += `/${cmdPrefix} version -> ${buildName} (git: ${gitHash}, built: ${buildTime}) | Parser: ${getoptDiag}\n\n`;
-                    logEvent(`/${cmdPrefix} version`);
-                } else if (cli.flags.help) {
-                    result += `/${cmdPrefix} help -> Entity Cards Commands:\n`
-                        + `  /${cmdPrefix.toLowerCase()}                         Trigger card generation for recent titles\n`
-                        + `  /${cmdPrefix.toLowerCase()} <Title> [-<type>]       Generate card with optional entity type\n`
-                        + `  /${cmdPrefix.toLowerCase()} <Title> / {Details}     Generate card with custom guidance\n`
-                        + `  /${cmdPrefix.toLowerCase()} -r, --redo <Title>      Regenerate an existing card (or legacy "redo <Title>")\n`
-                        + `  /${cmdPrefix.toLowerCase()} -R, --redo-all          Regenerate all automatic story cards (or legacy "redo all")\n`
-                        + `  /${cmdPrefix.toLowerCase()} -a, --abort, cancel     Terminate active card generation\n`
-                        + `  /${cmdPrefix.toLowerCase()} -m, --mode <mode>       Switch mode: entity | classic\n`
-                        + `  /${cmdPrefix.toLowerCase()} -P, --preset <name>     Switch schema: standard | lite | authoring | custom\n`
-                        + `  /${cmdPrefix.toLowerCase()} --header <text>         Set context header (e.g. --header "Codex Entities:")\n`
-                        + `  /${cmdPrefix.toLowerCase()} -i, --info              Display system, script & memory diagnostics\n`
-                        + `  /${cmdPrefix.toLowerCase()} -v, --version           Show script build version & git hash\n`
-                        + `  /${cmdPrefix.toLowerCase()} -h, --help              Show this command help\n\n`
-                        + `Entity Types: -p, --person | -loc, --location | -org, --organization | -t, --thing | -e, --event\n`
-                        + `Quotes: Any title enclosed in quotes (e.g. /${cmdPrefix.toLowerCase()} "Info" -org) is protected from flag collisions.\n\n`;
-                    logEvent(`/${cmdPrefix} help`);
+                if (cli.flags.version || cli.flags.help) {
+                    if (cli.flags.version) {
+                        const gitHash = (typeof EC_BUILD_GIT_HASH === "string" && EC_BUILD_GIT_HASH) || "dev";
+                        const buildTime = (typeof EC_BUILD_TIMESTAMP === "string" && EC_BUILD_TIMESTAMP) || "dev";
+                        const buildName = `Entity Cards Ver.${typeof EC_BUILD_VERSION === "string" ? EC_BUILD_VERSION : "3.0.0"}-EC`;
+                        result += `/${cmdPrefix} version -> ${buildName} (git: ${gitHash}, built: ${buildTime}) | Parser: ${getoptDiag}\n\n`;
+                        logEvent(`/${cmdPrefix} version`);
+                    }
+                    if (cli.flags.help) {
+                        result += `/${cmdPrefix} help -> Entity Cards Commands:\n`
+                            + `  /${cmdPrefix.toLowerCase()}                         Trigger card generation for recent titles\n`
+                            + `  /${cmdPrefix.toLowerCase()} <Title> [-<type>]       Generate card with optional entity type\n`
+                            + `  /${cmdPrefix.toLowerCase()} <Title> / {Details}     Generate card with custom guidance\n`
+                            + `  /${cmdPrefix.toLowerCase()} -s, --scan              Inspect ranked detected entity candidates (--check)\n`
+                            + `  /${cmdPrefix.toLowerCase()} -n, --next [-<type>]    Generate card for the #1 ranked candidate now\n`
+                            + `  /${cmdPrefix.toLowerCase()} --manual | --auto       Set card creation trigger (or --trigger <auto|manual>)\n`
+                            + `  /${cmdPrefix.toLowerCase()} -r, --redo <Title>      Regenerate an existing card (or legacy "redo <Title>")\n`
+                            + `  /${cmdPrefix.toLowerCase()} -R, --redo-all          Regenerate all automatic story cards (or legacy "redo all")\n`
+                            + `  /${cmdPrefix.toLowerCase()} -a, --abort, cancel     Terminate active card generation\n`
+                            + `  /${cmdPrefix.toLowerCase()} -m, --mode <mode>       Switch mode: entity | classic\n`
+                            + `  /${cmdPrefix.toLowerCase()} -P, --preset <name>     Switch schema: standard | lite | authoring | custom\n`
+                            + `  /${cmdPrefix.toLowerCase()} --header <text>         Set context header (e.g. --header "Codex Entities:")\n`
+                            + `  /${cmdPrefix.toLowerCase()} -i, --info              Display system, script & memory diagnostics\n`
+                            + `  /${cmdPrefix.toLowerCase()} -v, --version           Show script build version & git hash\n`
+                            + `  /${cmdPrefix.toLowerCase()} -h, --help              Show this command help\n\n`
+                            + `Entity Types: -p, --person | -loc, --location | -org, --organization | -t, --thing | -e, --event\n`
+                            + `Quotes: Any title enclosed in quotes (e.g. /${cmdPrefix.toLowerCase()} "Info" -org) is protected from flag collisions.\n\n`;
+                        logEvent(`/${cmdPrefix} help`);
+                    }
                 } else if (cli.flags.info) {
                     const inf = (typeof info === "object" && info) ? info : {};
                     const cards = Array.isArray(storyCards) ? storyCards : [];
@@ -7241,30 +8375,27 @@ description: {1 concise sentence narrative summary}
                     const maxCharsStr = inf.maxChars ? `${inf.maxChars.toLocaleString()} chars` : "N/A";
                     const turnStr = inf.actionCount ?? "N/A";
 
-                    const ieBuild = globalThis.INNER_ENTITY_BUILD || "Not loaded";
-                    const ieFlavor = globalThis.INNER_ENTITY_FLAVOR || "N/A";
-                    const ieGit = globalThis.INNER_ENTITY_GIT_HASH || "N/A";
-                    const ecVersion = typeof EC_BUILD_VERSION === "string" ? EC_BUILD_VERSION : "2.8.0";
-                    const ecGit = typeof EC_BUILD_GIT_HASH === "string" ? EC_BUILD_GIT_HASH : "f4cfb67";
+                    const ecVersion = typeof EC_BUILD_VERSION === "string" ? EC_BUILD_VERSION : "3.0.0";
+                    const ecGit = typeof EC_BUILD_GIT_HASH === "string" ? EC_BUILD_GIT_HASH : "dev";
 
                     const globalsList = [
-                        typeof globalThis.InnerEntity === "function" ? "InnerEntity" : null,
-                        typeof globalThis.InnerSelf === "function" ? "InnerSelf" : null,
                         typeof globalThis.AutoCards === "function" ? "AutoCards" : null,
                         typeof globalThis.EntityCards === "function" ? "EntityCards" : null,
-                        typeof globalThis.MainSettings === "function" ? "MainSettings" : null
+                        typeof globalThis.MainSettings === "function" ? "MainSettings" : null,
+                        typeof globalThis.AID === "object" ? "AID" : null,
+                        typeof globalThis.AIDGetopt === "object" ? "AIDGetopt" : null
                     ].filter(Boolean).join(", ") || "None";
 
                     const totalCards = cards.length;
-                    const hasMaster = cards.some(c => /Configure\s+Auto-Cards/i.test(c.title || ""));
-                    const hasCompanion = cards.some(c => /Configure\s+Entity\s+Cards/i.test(c.title || ""));
-                    const hasInnerEntity = cards.some(c => /Configure\s+Inner\s+(?:Entity|Self)/i.test(c.title || ""));
-                    const hasTaskCard = cards.some(c => /task\s*[—–-]\s*do\s*not\s*edit/i.test(c.title || ""));
-                    const brainCardCount = cards.filter(c => String(c.keys || "").includes("agent") || /brain/i.test(c.type || "")).length;
+                    const hasMaster = cards.some(c => c && ((c.type === SYS_CONFIG_TYPE && /^Auto-Cards\b/i.test(c.title || "")) || /Configure\s+Auto-Cards/i.test(c.title || "")));
+                    const hasCompanion = cards.some(c => c && ((c.type === SYS_CONFIG_TYPE && /^Entity\s+Cards\b/i.test(c.title || "")) || /Configure\s+Entity\s+Cards/i.test(c.title || "")));
+                    const hasInnerEntity = cards.some(c => c && ((c.type === SYS_CONFIG_TYPE && /^Inner\s+(?:Entity|Self)\b/i.test(c.title || "")) || /Configure\s+Inner\s+(?:Entity|Self)/i.test(c.title || "")));
+                    const hasTaskCard = cards.some(c => c && (c.type === SYS_TASK_TYPE || /task\s*[—–-]\s*do\s*not\s*edit/i.test(c.title || "")));
+                    const brainCardCount = cards.filter(c => String(c.keys || "").includes("\"agent\"") || /^brain$/i.test(c.type || "")).length;
                     const loreCardCount = cards.filter(c => /{title:/i.test(c.entry || "") || /(?:^|\n)entity:/i.test(c.entry || "")).length;
 
                     const isState = st.InnerSelf;
-                    const isEnabled = isState ? (isState.enabled !== false ? "Active" : "Disabled") : (globalThis.InnerEntity ? "Active" : "N/A");
+                    const isEnabled = isState ? (isState.enabled !== false ? "Active" : "Disabled") : "Not loaded";
                     const isAgent = isState?.agent || "None (idle)";
                     const isOps = isState?.ops ?? 0;
 
@@ -7276,35 +8407,101 @@ description: {1 concise sentence narrative summary}
 
                     const doubleEngineDetected = (typeof globalThis._AID_DOUBLE_ENGINE_DETECTED !== "undefined" && globalThis._AID_DOUBLE_ENGINE_DETECTED) || (typeof state === "object" && state?._aid_double_engine_detected);
                     const doubleEngineWarning = doubleEngineDetected
-                        ? `  ⚠️ [DOUBLE ENGINE DETECTED]: Both standalone Entity-Cards and All-in-One Inner-Entity are loaded!\n`
+                        ? `  ⚠️ [DOUBLE ENGINE DETECTED]: Duplicate Entity-Cards slots are loaded!\n`
                         + `     -> Only ONE card engine is active (duplicate was automatically bypassed to protect story cards).\n`
-                        + `     -> Fix: In Script Manager, use 'inner-self-minds-only.js' for the minds slot to optimize memory.\n`
                         : "";
 
                     result += `/${cmdPrefix} info ->\n`
-                        + `=== INNER ENTITY / AUTO-CARDS DIAGNOSTICS ===\n`
+                        + `=== ENTITY CARDS DIAGNOSTICS ===\n`
                         + doubleEngineWarning
                         + `• Environment:\n`
                         + `  - Story Model:      ${modelStr}\n`
                         + `  - Optimize Context: ${cacheStr}\n`
                         + `  - Max Context:      ${maxCharsStr} | Action Turn: ${turnStr}\n`
                         + `• Loaded Scripts & Modules:\n`
-                        + `  - Inner Entity:     ${ieBuild} [${ieFlavor}] (git: ${ieGit})\n`
                         + `  - Entity Cards:     Ver.${ecVersion}-EC (git: ${ecGit})\n`
                         + `  - Command Parser:   ${getoptDiag}\n`
                         + `  - Active Globals:   ${globalsList}\n`
                         + `• Engine State:\n`
-                        + `  - Mode: ${AC.config.operatingMode} | Preset: ${AC.config.ECPreset} | Header: "${AC.config.ECContextHeader}"\n`
-                        + `  - Cooldown: ${cooldownCur}/${cooldownMax} | Pending: ${AC.generation.pending.length} | Updates: ${updatesVal}\n`
+                        + `  - Status: ${AC.config.doAC ? "Enabled" : "Disabled"} | Trigger: ${AC.config.cardCreationTrigger} | Mode: ${AC.config.operatingMode}\n`
+                        + `  - Preset: ${AC.config.ECPreset} | Header: "${AC.config.ECContextHeader}"\n`
+                        + `  - Cooldown: ${cooldownCur}/${cooldownMax} | Pending: ${AC.generation.pending.length} | Queued Candidates: ${AC.database.titles.candidates.length} | Updates: ${updatesVal}\n`
                         + `  - Title Bypass: ${bypassVal} | Filter Common: ${filterVal}\n`
-                        + `• Character Minds (Inner Self):\n`
+                        + `• Character Minds (Inner Self via State):\n`
                         + `  - Status: ${isEnabled} | Active Agent: ${isAgent} | Brain Ops: ${isOps}\n`
                         + `• Story Cards Overview:\n`
                         + `  - Total Cards:      ${totalCards} (Lore: ${loreCardCount}, Brains: ${brainCardCount})\n`
-                        + `  - Config Cards:     Master: ${hasMaster ? "Yes" : "No"} | Companion: ${hasCompanion ? "Yes" : "No"} | IE: ${hasInnerEntity ? "Yes" : "No"}\n`
-                        + `  - OC Task Card:     ${hasTaskCard ? "Active" : "None"}\n`
-                        + `=============================================\n\n`;
+                        + `  - SysConfig Cards:  Auto-Cards: ${hasMaster ? "Yes" : "No"} | Entity Cards: ${hasCompanion ? "Yes" : "No"} | Inner Entity: ${hasInnerEntity ? "Yes" : "No"}\n`
+                        + `  - SysTask Card:     ${hasTaskCard ? "Present" : "None"}\n`
+                        + `================================\n\n`;
                     logEvent(`/${cmdPrefix} info`);
+                } else if (cli.flags.scan) {
+                    Internal.getUsedTitles(true);
+                    const ranked = getRankedCandidates();
+                    const cooldownMax = AC.config.addCardCooldown ?? 28;
+                    const cooldownCur = AC.generation.cooldown ?? 0;
+                    const readyLabel = cooldownCur <= 0 ? "Ready (0/" + cooldownMax + ")" : (cooldownCur + "/" + cooldownMax + " turns");
+                    const lines = [
+                        `/${cmdPrefix} scan -> Status: ${AC.config.doAC ? "Enabled" : "Disabled"} | Trigger: ${AC.config.cardCreationTrigger} | Cooldown: ${readyLabel}`,
+                        `  Ranked Entity Candidates (${ranked.length}):`
+                    ];
+                    if (ranked.length === 0) {
+                        lines.push("    (No candidate entities queued yet. Play a few turns to build NER candidates!)");
+                    } else {
+                        ranked.slice(0, 10).forEach((cand, idx) => {
+                            lines.push(`    ${idx + 1}. ${cand.title} (mentions: ${cand.mentions}, last turn: ${cand.lastTurn})`);
+                        });
+                        if (ranked.length > 10) {
+                            lines.push(`    ... and ${ranked.length - 10} more`);
+                        }
+                        lines.push(`  Tip: Run /${cmdPrefix.toLowerCase()} --next (-n) to generate "${ranked[0].title}" now.`);
+                    }
+                    result += lines.join("\n") + "\n\n";
+                    logEvent(`/${cmdPrefix} scan (${ranked.length})`);
+                } else if (cli.flags.next) {
+                    Internal.getUsedTitles(true);
+                    const ranked = getRankedCandidates();
+                    if (ranked.length === 0) {
+                        isGetoptCommand = true;
+                        result += `/${cmdPrefix} next -> No candidate entities detected in recent story yet. Play a few turns or run /${cmdPrefix.toLowerCase()} <Title> to create a specific card.\n\n`;
+                        logEvent(`/${cmdPrefix} next: no candidates`);
+                    } else {
+                        const top = ranked[0].title;
+                        const request = O.f({
+                            title: top,
+                            isManual: true,
+                            ...(cli.flags.entityType ? { entityType: cli.flags.entityType, type: cli.flags.entityType } : {})
+                        });
+                        const ok = Internal.generateCard(request, ["", ""], true);
+                        if (ok) {
+                            isCardGenCommand = true;
+                            const typeTag = cli.flags.entityType ? " [-" + cli.flags.entityType.toLowerCase() + "]" : "";
+                            result += `/${cmdPrefix} next -> Queued top candidate "${top}"${typeTag} for immediate card generation!\n\n`;
+                            logEvent(`/${cmdPrefix} next: "${top}"`);
+                        } else {
+                            isGetoptCommand = true;
+                            const reason = getCardRejectionReason(top, true);
+                            result += `/${cmdPrefix} next -> Could not generate "${top}": ${reason}\n\n`;
+                            logEvent(`/${cmdPrefix} next failed: "${top}" -> ${reason}`);
+                        }
+                    }
+                } else if (cli.flags.manual || cli.flags.auto || cli.flags.trigger !== undefined) {
+                    const reqTrig = cli.flags.manual
+                        ? "manual"
+                        : (cli.flags.auto ? "auto" : String(cli.flags.trigger || "").toLowerCase().trim());
+                    if (reqTrig === "auto" || reqTrig === "manual") {
+                        AC.config.cardCreationTrigger = reqTrig;
+                        const masterTemplate = getConfigureCardTemplate();
+                        const cfgCard = Internal.getCard(c => c && matchesSysCard(c, masterTemplate));
+                        if (cfgCard) {
+                            cfgCard.entry = getConfigureCardEntry();
+                        }
+                        result += `/${cmdPrefix} trigger -> Card creation trigger set to: ${reqTrig}\n\n`;
+                        logEvent(`/${cmdPrefix} trigger: ${reqTrig}`);
+                    } else {
+                        result += `/${cmdPrefix} trigger -> Unknown trigger "${cli.flags.trigger}". Valid values: auto, manual\n\n`;
+                        logEvent(`/${cmdPrefix} trigger: invalid "${cli.flags.trigger}"`);
+                    }
                 } else if (cli.flags.mode !== undefined) {
                     const requestedMode = (cli.flags.mode === "ec" ? "entity" : (cli.flags.mode === "ac" ? "classic" : cli.flags.mode));
                     if (requestedMode === "entity" || requestedMode === "classic") {
@@ -7328,8 +8525,8 @@ description: {1 concise sentence narrative summary}
                         if (EC_PRESETS[AC.config.ECPreset]) {
                             AC.config.generationPrompt = EC_PRESETS[AC.config.ECPreset];
                         }
-                        const ecTitle = getControlVariants().configureEC.title;
-                        const ecCard = Internal.getCard(card => card && card.title === ecTitle);
+                        const ecTemplate = getECConfigureCardTemplate();
+                        const ecCard = Internal.getCard(card => card && matchesSysCard(card, ecTemplate));
                         if (ecCard) {
                             ecCard.entry = getECConfigureCardEntry();
                             ecCard.description = getECConfigureCardDescription();
@@ -7344,12 +8541,12 @@ description: {1 concise sentence narrative summary}
                     const newHeader = cli.flags.header.trim();
                     if (newHeader) {
                         AC.config.ECContextHeader = newHeader;
-                        const cfgTitle = getControlVariants().configure.title;
-                        const cfgCard = Internal.getCard(card => card.title === cfgTitle);
+                        const ecTemplate = getECConfigureCardTemplate();
+                        const cfgCard = Internal.getCard(card => card && matchesSysCard(card, ecTemplate));
                         if (cfgCard) {
                             cfgCard.entry = cfgCard.entry.replace(
                                 /(?:\*EC\s+)?(?:Entity Cards\s+)?(?:Context\s+)?Header:\s*[^\n]+/i,
-                                "*EC Context Header: " + JSON.stringify(newHeader)
+                                "Context Header: " + JSON.stringify(newHeader)
                             );
                         }
                         result += `/${cmdPrefix} header -> Set to: "` + newHeader + "\"\n\n";
@@ -7405,6 +8602,9 @@ description: {1 concise sentence narrative summary}
                             AC.compression.oldMemoryBank = [];
                         }
                         deactivateOCTaskCard();
+                        if (cscp && typeof cscp.clearTask === "function") {
+                            try { cscp.clearTask(slotUid, "entity-cards"); } catch (_) {}
+                        }
                         result += `/${cmdPrefix} abort -> Card generation for "${targetTitle}" was aborted.\n\n`;
                         logEvent(`/${cmdPrefix} abort: "${targetTitle}"`);
                     } else if (AC.generation.lastConstructed?.title) {
@@ -7484,10 +8684,16 @@ description: {1 concise sentence narrative summary}
                 if (typeof state !== "undefined") {
                     state._aid_system_command = true;
                 }
+                if (cscp && typeof cscp.claimCommand === "function") {
+                    try { cscp.claimCommand("/ec", { slotUid, moduleName: "entity-cards" }); } catch (_) {}
+                }
                 return input.includes(EC_INPUT_HANDSHAKE) ? input : (input + EC_INPUT_HANDSHAKE);
             }
             if (isCardGenCommand && AC.config.cleanPromptOnCardGen) {
                 if (isPendingGeneration() || isAwaitingGeneration() || isPendingCompression()) {
+                    if (cscp && typeof cscp.claimTask === "function") {
+                        try { cscp.claimTask("card-generation", { slotUid, moduleName: "entity-cards", priority: 20 }); } catch (_) {}
+                    }
                     if (AC.config.doAC) {
                         AC.signal.outputReplacement = "";
                     } else {
@@ -7498,6 +8704,9 @@ description: {1 concise sentence narrative summary}
                 return input;
             }
             if (isPendingGeneration() || isAwaitingGeneration() || isPendingCompression()) {
+                if (cscp && typeof cscp.claimTask === "function") {
+                    try { cscp.claimTask("card-generation", { slotUid, moduleName: "entity-cards", priority: 20 }); } catch (_) {}
+                }
                 if (AC.config.doAC) {
                     AC.signal.outputReplacement = "";
                 } else {
@@ -7506,6 +8715,9 @@ description: {1 concise sentence narrative summary}
                 }
             } else if (AC.generation.cooldown === 0) {
                 if (0 < AC.database.titles.candidates.length) {
+                    if (cscp && typeof cscp.claimTask === "function") {
+                        try { cscp.claimTask("card-generation", { slotUid, moduleName: "entity-cards", priority: 20 }); } catch (_) {}
+                    }
                     if (AC.config.doAC) {
                         AC.signal.outputReplacement = "";
                     } else {
@@ -7516,6 +8728,9 @@ description: {1 concise sentence narrative summary}
                     result = result.trimEnd() + "\n";
                     AC.signal.outputReplacement = "\n";
                 } else {
+                    if (cscp && typeof cscp.claimTask === "function") {
+                        try { cscp.claimTask("card-generation", { slotUid, moduleName: "entity-cards", priority: 20 }); } catch (_) {}
+                    }
                     AC.signal.forceToggle = true;
                     AC.signal.outputReplacement = ">>> Auto-Cards has been enabled! <<<";
                 }
@@ -7591,6 +8806,9 @@ description: {1 concise sentence narrative summary}
             getSingletonCard(true, templateCard);
             AC.signal.swapControlCards = false;
         }
+        if (!isPendingGeneration() && !isAwaitingGeneration() && !isPendingCompression()) {
+            deactivateOCTaskCard();
+        }
         endTurn();
         if (AC.config.LSIv2 === null) {
             postMessages();
@@ -7602,6 +8820,10 @@ description: {1 concise sentence narrative summary}
         AC.signal.outputReplacement = "";
         if (typeof state !== "undefined") {
             delete state._aid_system_command;
+            delete state._aid_foreign_slash;
+            if (state && state.InnerSelf && state.InnerSelf.AC) {
+                state.InnerSelf.AC.event = false;
+            }
         }
         [AC.database.titles.pendingBans, AC.database.titles.pendingUnbans].map(pending => decrementAll(pending));
         if (0 < AC.signal.overrideBans) {
@@ -8171,7 +9393,8 @@ description: {1 concise sentence narrative summary}
             if (!Array.isArray(storyCards)) return;
             for (const card of storyCards) {
                 if (!card || (
-                    card.title !== "\uD83E\uDDE0 Inner Entity Task — do not edit"
+                    card.title !== "Inner Entity Task — do not edit"
+                    && card.title !== "\uD83E\uDDE0 Inner Entity Task — do not edit"
                     && card.title !== "\uD83E\uDDE0 Inner Self Task — do not edit"
                 )) continue;
                 card.keys = "";
@@ -8179,13 +9402,30 @@ description: {1 concise sentence narrative summary}
             }
         } catch (_) {}
     }
+    function isOCTaskCard(c) {
+        if (!c || typeof c !== "object") return false;
+        return c.title === AC_OC_CARD_TITLE
+            || c.title === "\uD83D\uDDC2\uFE0F Auto-Cards Task — do not edit"
+            || c.title === "\uD83D\uDDC2\uFE0F Entity Cards Task — do not edit";
+    }
+    function dedupeOCTaskCards() {
+        if (!Array.isArray(storyCards)) return null;
+        let keep = null;
+        for (let i = storyCards.length - 1; i >= 0; i--) {
+            if (isOCTaskCard(storyCards[i])) {
+                if (!keep) {
+                    keep = storyCards[i];
+                } else {
+                    removeStoryCard(i);
+                }
+            }
+        }
+        return keep;
+    }
     function markOCTaskCardActiveNonOC(targetTitle) {
         try {
             if (!Array.isArray(storyCards)) return;
-            let card = storyCards.find(c => c && (
-                c.title === AC_OC_CARD_TITLE
-                || c.title === "\uD83D\uDDC2\uFE0F Entity Cards Task — do not edit"
-            ));
+            let card = dedupeOCTaskCards();
             if (!card) {
                 addStoryCard("%@%");
                 const idx = storyCards.findIndex(c => c && (c.title === "%@%" || c.keys === "%@%"));
@@ -8199,7 +9439,7 @@ description: {1 concise sentence narrative summary}
                 }
             }
             if (!card || typeof card !== "object") return;
-            card.type = card.type || "class";
+            card.type = SYS_TASK_TYPE;
             card.title = AC_OC_CARD_TITLE;
             card.keys = "";
             card.entry = "";
@@ -8215,10 +9455,7 @@ description: {1 concise sentence narrative summary}
                 return;
             }
             const keys = buildOCTaskKeys(targetTitle, sourceText);
-            let card = storyCards.find(c => c && (
-                c.title === AC_OC_CARD_TITLE
-                || c.title === "\uD83D\uDDC2\uFE0F Entity Cards Task — do not edit"
-            ));
+            let card = dedupeOCTaskCards();
             if (!card) {
                 addStoryCard("%@%");
                 const idx = storyCards.findIndex(c => c && (c.title === "%@%" || c.keys === "%@%"));
@@ -8232,7 +9469,7 @@ description: {1 concise sentence narrative summary}
                 }
             }
             if (!card || typeof card !== "object") return;
-            card.type = card.type || "class";
+            card.type = SYS_TASK_TYPE;
             card.title = AC_OC_CARD_TITLE;
             card.keys = keys;
             card.entry = cleanBody;
@@ -8249,17 +9486,15 @@ description: {1 concise sentence narrative summary}
     function deactivateOCTaskCard() {
         try {
             if (!Array.isArray(storyCards)) return;
-            for (const card of storyCards) {
-                if (!card || (
-                    card.title !== AC_OC_CARD_TITLE
-                    && card.title !== "\uD83D\uDDC2\uFE0F Entity Cards Task — do not edit"
-                )) continue;
-                if (card.keys === "" && card.entry === "" && !(typeof card.description === "string" && card.description.includes("[AC_EVENT_ACTIVE]"))) continue;
-                card.title = AC_OC_CARD_TITLE;
-                card.keys = "";
-                card.entry = "";
-                card.description = "Inactive. Only used temporarily during card generation while AI Dungeon's Optimize Context setting is enabled. Safe to delete.";
-            }
+            const card = dedupeOCTaskCards();
+            if (!card) return;
+            const needsClean = card.keys !== "" || card.entry !== "" || card.type !== SYS_TASK_TYPE || card.title !== AC_OC_CARD_TITLE || (typeof card.description === "string" && card.description.includes("[AC_EVENT_ACTIVE]"));
+            if (!needsClean) return;
+            card.type = SYS_TASK_TYPE;
+            card.title = AC_OC_CARD_TITLE;
+            card.keys = "";
+            card.entry = "";
+            card.description = "Inactive. Only used temporarily during card generation while AI Dungeon's Optimize Context setting is enabled. Safe to delete.";
         } catch (_) {}
     }
     function formatOCTaskPrompt(rawTaskPrompt) {
@@ -8289,27 +9524,36 @@ description: {1 concise sentence narrative summary}
             const sys = lowArr([
                 controlVariants.enable.title.replace("\n", ""),
                 controlVariants.enable.keys,
-                controlVariants.configure.title.replace("\n", ""),
+                stripStatusBadge(controlVariants.configure.title),
                 controlVariants.configure.keys,
-                controlVariants.configureEC.title.replace("\n", ""),
+                stripStatusBadge(controlVariants.configureEC.title),
                 controlVariants.configureEC.keys,
                 dataVariants.debug.title,
                 dataVariants.debug.keys,
                 dataVariants.critical.title,
                 dataVariants.critical.keys,
                 AC_OC_CARD_TITLE,
+                "auto-cards",
+                "entity cards",
+                "inner entity",
+                "inner self",
+                "system modules",
                 "auto-cards task",
+                "auto-cards task — do not edit",
                 "entity cards task",
                 "inner entity task",
+                "inner entity task — do not edit",
                 "inner self task",
                 "configure inner entity",
                 "configure inner self",
                 "configure entity cards",
                 "configure auto-cards",
+                "configure system modules",
                 "inner",
                 "self",
                 "entity",
                 "agent",
+                "\uD83D\uDDC2\uFE0F auto-cards task — do not edit",
                 "\uD83D\uDDC2\uFE0F entity cards task — do not edit",
                 "\uD83E\uDDE0 inner entity task — do not edit",
                 "\uD83E\uDDE0 inner self task — do not edit",
@@ -8319,7 +9563,8 @@ description: {1 concise sentence narrative summary}
                 systemBans.add(sys[i]);
             }
         }
-        return systemBans.has(lowerTitle);
+        const strippedLower = stripStatusBadge(lowerTitle).toLowerCase();
+        return systemBans.has(lowerTitle) || systemBans.has(strippedLower);
     }
     function isUsedOrBanned(title, isManual = false) {
         function isUsed(lowerTitle) {
@@ -8403,6 +9648,7 @@ description: {1 concise sentence narrative summary}
         // 3a. Direct Story Card title match
         for (const c of cards) {
             if (!c || typeof c.title !== "string" || !c.title.trim()) continue;
+            if (c.type === SYS_CONFIG_TYPE || c.type === SYS_TASK_TYPE) continue;
             const cTitle = c.title.trim();
             const lowerCTitle = cTitle.toLowerCase();
             if (lowerCTitle === lowerCandidate || lowerCTitle === cleanCandidate) {
@@ -8416,6 +9662,7 @@ description: {1 concise sentence narrative summary}
         // 3b. Embedded Auto-Card title {title: ...} in entry or description
         for (const c of cards) {
             if (!c) continue;
+            if (c.type === SYS_CONFIG_TYPE || c.type === SYS_TASK_TYPE) continue;
             const entryText = typeof c.entry === "string" ? c.entry : "";
             const descText = typeof c.description === "string" ? c.description : "";
             const match = entryText.match(/{\s*title:\s*([^}]+)}/i) || descText.match(/{\s*title:\s*([^}]+)}/i);
@@ -8431,6 +9678,7 @@ description: {1 concise sentence narrative summary}
         // 3c. Story Card trigger keys match
         for (const c of cards) {
             if (!c || typeof c.keys !== "string" || !c.keys.trim()) continue;
+            if (c.type === SYS_CONFIG_TYPE || c.type === SYS_TASK_TYPE) continue;
             const keysList = c.keys.split(",").map(k => k.trim()).filter(Boolean);
             for (const key of keysList) {
                 const cleanKey = key.replace(/["\.\?!;\(\):\[\]—{}]/g, " ").trim().replace(/\s+/g, " ").toLowerCase();
@@ -8603,16 +9851,21 @@ description: {1 concise sentence narrative summary}
         return arr.map(str => str.toLowerCase());
     }
     function getControlVariants() {
+        const acOn = Boolean(typeof AC === "object" && AC?.config?.doAC);
+        const ecOn = Boolean(acOn && AC?.config?.operatingMode === "entity");
         return O.f({
             configure: O.f({
-                title: "Configure \nAuto-Cards",
+                type: SYS_CONFIG_TYPE,
+                title: acOn ? "Auto-Cards [ON]" : "Auto-Cards [OFF]",
                 keys: "Edit the entry above to adjust your story card automation settings",
             }),
             configureEC: O.f({
-                title: "Configure \nEntity Cards",
+                type: SYS_CONFIG_TYPE,
+                title: ecOn ? "Entity Cards [ON]" : "Entity Cards [OFF]",
                 keys: "Edit the entry above to adjust your Entity Cards settings and templates",
             }),
             enable: O.f({
+                type: SYS_CONFIG_TYPE,
                 title: "Edit to enable \nAuto-Cards",
                 keys: "Edit the entry above to enable story card automation",
             }),
@@ -8621,10 +9874,12 @@ description: {1 concise sentence narrative summary}
     function getDataVariants() {
         return O.f({
             debug: O.f({
+                type: SYS_TASK_TYPE,
                 title: "Debug Data",
                 keys: "You may view the debug state in the notes section below",
             }),
             critical: O.f({
+                type: SYS_TASK_TYPE,
                 title: "Critical Data",
                 keys: "Never modify or delete this story card",
             }),
@@ -8701,7 +9956,7 @@ description: {1 concise sentence narrative summary}
         }
         function setData(primaryVariant, secondaryVariant) {
             const dataCardTemplate = O.f({
-                type: AC.config.defaultCardType,
+                type: SYS_TASK_TYPE,
                 title: primaryVariant.title,
                 keys: primaryVariant.keys,
                 entry: (function() {
@@ -8720,7 +9975,7 @@ description: {1 concise sentence narrative summary}
                         })();
                     } else {
                         return (
-                            "This story card displays the full serialized state of Auto-Cards. To remove this card, simply set the \"log debug data\" setting to false within your \"Configure\" card. "
+                            "This story card displays the full serialized state of Auto-Cards. To remove this card, simply set the \"log debug data\" setting to false within your \"Auto-Cards\" SysConfig card. "
                         ) + mutualEntry;
                     }
                 })(),
@@ -8729,7 +9984,7 @@ description: {1 concise sentence narrative summary}
             if (data === null) {
                 data = getSingletonCard(true, dataCardTemplate, O.f({...secondaryVariant}));
             }
-            for (const propertyName of ["title", "keys", "entry", "description"]) {
+            for (const propertyName of ["type", "title", "keys", "entry", "description"]) {
                 if (data[propertyName] !== dataCardTemplate[propertyName]) {
                     data[propertyName] = dataCardTemplate[propertyName];
                 }
@@ -8750,11 +10005,11 @@ description: {1 concise sentence narrative summary}
             t: turnKey,
             p: inHook,
             u: slotUid,
-            e: isBundledInstance ? "ie" : "ec",
+            e: "ec",
             c: (latestStamp && latestStamp.t === turnKey && latestStamp.c === 1) ? 1 : 0
         });
     }
-    if (inHook === "input" && !isBundledInstance && typeof codomain === "string" && /\/\s*(?:i\s*[es]|a\s*i\s*d)\b/i.test(codomain) && !codomain.includes(EC_INPUT_HANDSHAKE)) {
+    if (inHook === "input" && typeof codomain === "string" && /\/\s*(?:i\s*[es]|a\s*i\s*d)\b/i.test(codomain) && !codomain.includes(EC_INPUT_HANDSHAKE)) {
         return codomain + EC_INPUT_HANDSHAKE;
     }
     if (stopPackaged === false) {
@@ -8764,47 +10019,21 @@ description: {1 concise sentence narrative summary}
     }
 }
 {
-    const isBundledWithIE = (typeof globalThis.InnerSelf === "function" || typeof globalThis.InnerEntity === "function" || typeof globalThis.INNER_ENTITY_BUILD === "string");
-
-    if (!isBundledWithIE) {
-        // This is a standalone Entity-Cards script slot
-        if (globalThis._AID_BUNDLED_EC === true || globalThis._AID_STANDALONE_EC === true || (typeof globalThis._AID_ACTIVE_CARD_ENGINE_INSTANCE === "function")) {
-            // Another card engine already loaded in an upstream slot!
-            globalThis._AID_DOUBLE_ENGINE_DETECTED = true;
-            if (typeof state !== "undefined") state._aid_double_engine_detected = true;
-            AutoCards._isBypassed = true;
-            AutoCards._bypassReason = globalThis._AID_BUNDLED_EC
-                ? "Standalone Entity-Cards bypassed: Upstream Inner-Entity All-in-One card engine is already active."
-                : "Standalone Entity-Cards bypassed: Another card engine instance is already active in an upstream slot.";
-            try { (typeof log === "function" ? log : console.log)(`   [AID WARNING]: Double Engine Detected! ${AutoCards._bypassReason}`); } catch (_) {}
-        } else {
-            // Note: Do NOT evaluate CSCP capability yielding during 'init' (sharedLibrary evaluation),
-            // because CSCP only resets owners at the start of an active lifecycle hook ('input', 'context', 'output').
-            // Evaluating yielded during 'init' would compare against stale owners from a prior hook phase/VM.
-            globalThis._AID_STANDALONE_EC = true;
-            globalThis._AID_ACTIVE_CARD_ENGINE_INSTANCE = AutoCards;
-            globalThis._AID_DOUBLE_ENGINE_DETECTED = false;
-            if (typeof state !== "undefined") delete state._aid_double_engine_detected;
-            AutoCards(null);
-        }
+    if (globalThis._AID_STANDALONE_EC === true || (typeof globalThis._AID_ACTIVE_CARD_ENGINE_INSTANCE === "function")) {
+        // Another Entity-Cards / card engine slot already loaded upstream!
+        globalThis._AID_DOUBLE_ENGINE_DETECTED = true;
+        if (typeof state !== "undefined") state._aid_double_engine_detected = true;
+        AutoCards._isBypassed = true;
+        AutoCards._bypassReason = "Standalone Entity-Cards bypassed: Another card engine instance is already active in an upstream slot.";
+        try { (typeof log === "function" ? log : console.log)(`   [AID WARNING]: Double Engine Detected! ${AutoCards._bypassReason}`); } catch (_) {}
     } else {
-        // This is bundled inside Inner-Entity All-in-One
-        if (globalThis._AID_STANDALONE_EC === true || globalThis._AID_BUNDLED_EC === true || (typeof globalThis._AID_ACTIVE_CARD_ENGINE_INSTANCE === "function")) {
-            // Another card engine already loaded in an upstream slot!
-            globalThis._AID_DOUBLE_ENGINE_DETECTED = true;
-            if (typeof state !== "undefined") state._aid_double_engine_detected = true;
-            AutoCards._isBypassed = true;
-            AutoCards._bypassReason = globalThis._AID_STANDALONE_EC
-                ? "Bundled Entity-Cards bypassed: Upstream standalone Entity-Cards engine is already active."
-                : "Bundled Entity-Cards bypassed: Another card engine instance is already active in an upstream slot.";
-            try { (typeof log === "function" ? log : console.log)(`   [AID WARNING]: Double Engine Detected! ${AutoCards._bypassReason}`); } catch (_) {}
-        } else {
-            // Primary bundled engine
-            globalThis._AID_BUNDLED_EC = true;
-            globalThis._AID_ACTIVE_CARD_ENGINE_INSTANCE = AutoCards;
-            globalThis._AID_DOUBLE_ENGINE_DETECTED = false;
-            if (typeof state !== "undefined") delete state._aid_double_engine_detected;
-        }
+        // Note: Do NOT evaluate CSCP capability yielding during 'init' (sharedLibrary evaluation),
+        // because CSCP only resets owners at the start of an active lifecycle hook ('input', 'context', 'output').
+        globalThis._AID_STANDALONE_EC = true;
+        globalThis._AID_ACTIVE_CARD_ENGINE_INSTANCE = AutoCards;
+        globalThis._AID_DOUBLE_ENGINE_DETECTED = false;
+        if (typeof state !== "undefined") delete state._aid_double_engine_detected;
+        AutoCards(null);
     }
 
     if (AutoCards._isBypassed) {
@@ -8820,16 +10049,17 @@ description: {1 concise sentence narrative summary}
     try {
         const _ecm = {
             name: "EntityCards",
-            version: typeof EC_BUILD_VERSION === "string" ? EC_BUILD_VERSION : "2.8.0",
-            gitHash: typeof EC_BUILD_GIT_HASH === "string" ? EC_BUILD_GIT_HASH : "f4cfb67",
-            buildTime: typeof EC_BUILD_TIMESTAMP === "string" ? EC_BUILD_TIMESTAMP : "2026-11-06 05:05 UTC",
+            version: typeof EC_BUILD_VERSION === "string" ? EC_BUILD_VERSION : "3.0.0",
+            gitHash: typeof EC_BUILD_GIT_HASH === "string" ? EC_BUILD_GIT_HASH : "dev",
+            buildTime: typeof EC_BUILD_TIMESTAMP === "string" ? EC_BUILD_TIMESTAMP : "dev",
             author: "Randy Viosca (@Random_Variable) & LewdLeah",
             prefix: "/ec",
             aliases: ["/ac"],
+            configCards: ["Auto-Cards", "Entity Cards"],
             description: "Autonomous story cards and named entity recognition for characters & lore",
-            helpSummary: "Autonomous story cards and lore generation (/ec <title>, /ec redo, /ec info)",
-            help: () => "Entity Cards Commands:\n  /ec <Title> [-<type>]       Generate card with optional entity type\n  /ec <Title> / {Details}     Generate card with custom guidance\n  /ec -r, --redo <Title>      Regenerate an existing card\n  /ec -R, --redo-all          Regenerate all automatic story cards\n  /ec -a, --abort, cancel     Terminate active card generation\n  /ec -m, --mode <mode>       Switch mode: entity | classic\n  /ec -P, --preset <name>     Switch schema: standard | lite | authoring | custom\n  /ec -i, --info              Display system, script & memory diagnostics\n  /ec -v, --version           Show script build version & git hash\n  /ec -h, --help              Show command help",
-            diag: () => `EntityCards Ver.${typeof EC_BUILD_VERSION === "string" ? EC_BUILD_VERSION : "2.8.0"}-EC (${typeof EC_BUILD_GIT_HASH === "string" ? EC_BUILD_GIT_HASH : "f293890"})`
+            helpSummary: "Autonomous story cards and lore generation (/ec <title>, /ec --scan, /ec --next)",
+            help: () => "Entity Cards Commands:\n  /ec <Title> [-<type>]       Generate card with optional entity type\n  /ec <Title> / {Details}     Generate card with custom guidance\n  /ec -s, --scan              Inspect ranked detected entity candidates (--check)\n  /ec -n, --next [-<type>]    Generate card for the #1 ranked candidate now\n  /ec --manual | --auto       Set card creation trigger (or --trigger <auto|manual>)\n  /ec -r, --redo <Title>      Regenerate an existing card\n  /ec -R, --redo-all          Regenerate all automatic story cards\n  /ec -a, --abort, cancel     Terminate active card generation\n  /ec -m, --mode <mode>       Switch mode: entity | classic\n  /ec -P, --preset <name>     Switch schema: standard | lite | authoring | custom\n  /ec -i, --info              Display system, script & memory diagnostics\n  /ec -v, --version           Show script build version & git hash\n  /ec -h, --help              Show command help",
+            diag: () => `EntityCards Ver.${typeof EC_BUILD_VERSION === "string" ? EC_BUILD_VERSION : "3.0.0"}-EC (${typeof EC_BUILD_GIT_HASH === "string" ? EC_BUILD_GIT_HASH : "dev"})`
         };
         (globalThis.AID_MODULES ??= {})["entity-cards"] = _ecm;
         if (typeof state !== "undefined") {
@@ -8841,10 +10071,11 @@ description: {1 concise sentence narrative summary}
                 author: _ecm.author,
                 prefix: _ecm.prefix,
                 aliases: _ecm.aliases,
+                configCards: _ecm.configCards,
                 description: _ecm.description,
                 helpSummary: _ecm.helpSummary,
-                help: "Entity Cards Commands:\n  /ec <Title> [-<type>]       Generate card with optional entity type\n  /ec <Title> / {Details}     Generate card with custom guidance\n  /ec -r, --redo <Title>      Regenerate an existing card\n  /ec -R, --redo-all          Regenerate all automatic story cards\n  /ec -a, --abort, cancel     Terminate active card generation\n  /ec -m, --mode <mode>       Switch mode: entity | classic\n  /ec -P, --preset <name>     Switch schema: standard | lite | authoring | custom\n  /ec -i, --info              Display system, script & memory diagnostics\n  /ec -v, --version           Show script build version & git hash\n  /ec -h, --help              Show command help",
-                diag: `EntityCards Ver.${typeof EC_BUILD_VERSION === "string" ? EC_BUILD_VERSION : "2.8.0"}-EC (${typeof EC_BUILD_GIT_HASH === "string" ? EC_BUILD_GIT_HASH : "f293890"})`
+                help: "Entity Cards Commands:\n  /ec <Title> [-<type>]       Generate card with optional entity type\n  /ec <Title> / {Details}     Generate card with custom guidance\n  /ec -s, --scan              Inspect ranked detected entity candidates (--check)\n  /ec -n, --next [-<type>]    Generate card for the #1 ranked candidate now\n  /ec --manual | --auto       Set card creation trigger (or --trigger <auto|manual>)\n  /ec -r, --redo <Title>      Regenerate an existing card\n  /ec -R, --redo-all          Regenerate all automatic story cards\n  /ec -a, --abort, cancel     Terminate active card generation\n  /ec -m, --mode <mode>       Switch mode: entity | classic\n  /ec -P, --preset <name>     Switch schema: standard | lite | authoring | custom\n  /ec -i, --info              Display system, script & memory diagnostics\n  /ec -v, --version           Show script build version & git hash\n  /ec -h, --help              Show command help",
+                diag: `EntityCards Ver.${typeof EC_BUILD_VERSION === "string" ? EC_BUILD_VERSION : "3.0.0"}-EC (${typeof EC_BUILD_GIT_HASH === "string" ? EC_BUILD_GIT_HASH : "dev"})`
             };
         }
         if (typeof globalThis.AID?.register === "function") globalThis.AID.register(_ecm);

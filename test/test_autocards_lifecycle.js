@@ -439,6 +439,82 @@ const clean = (s) => (typeof s === "string" ? s.replace(/\u200D\u200B\u200C\u200
     console.log("   ✔ Legacy sealed state.AutoCards (missing lastConstructed) completes at 100% and creates Story Card cleanly");
 }
 
+// 13. Bundled AID-Getopt v1.2.0 / ungetopt features (-vh bundling, -Plite, -mclassic, title protection)
+{
+    const { sandbox, ctx } = createMockAIDContext();
+    vm.runInContext(code, ctx);
+    sandbox.AutoCards("context", "Story beginning.", false);
+
+    // Bundled short flags: -vh emits both version (with AID-Getopt v1.2.0) and help
+    sandbox.AutoCards("input", "/ec -vh");
+    const vhOut = sandbox.AutoCards("output", "");
+    assert(vhOut.includes("/EC version -> Entity Cards Ver.3.0.0-EC"), `Expected 3.0.0 version in -vh output, got: ${vhOut}`);
+    assert(vhOut.includes("AID-Getopt v1.2.0"), `Expected AID-Getopt v1.2.0 parser diag in -vh output, got: ${vhOut}`);
+    assert(vhOut.includes("/EC help -> Entity Cards Commands:"), "Expected /EC help in -vh output");
+
+    // Attached short values: -Plite & -mclassic
+    sandbox.AutoCards("input", "/ec -Plite");
+    const pOut = sandbox.AutoCards("output", "");
+    assert(pOut.includes("/EC preset -> Set to Lite"), `Expected -Plite to switch preset, got: ${pOut}`);
+
+    sandbox.AutoCards("input", "/ec -mclassic");
+    const mOut = sandbox.AutoCards("output", "");
+    assert(mOut.includes("/EC mode -> Switched to Classic Auto-Cards"), `Expected -mclassic to switch mode, got: ${mOut}`);
+
+    sandbox.AutoCards("input", "/ec -mentity");
+    sandbox.AutoCards("output", "");
+
+    // Hyphenated title & multi-char -loc remain intact
+    sandbox.AutoCards("input", "/ec Spider-Man");
+    assert.strictEqual(sandbox.state.AutoCards.generation.pending[0]?.title, "Spider-Man", "Expected Spider-Man preserved as title");
+    sandbox.AutoCards("input", "/ec -a");
+    sandbox.AutoCards("output", "");
+
+    sandbox.AutoCards("input", "/ec -loc Neo-Tokyo");
+    assert.strictEqual(sandbox.state.AutoCards.generation.pending[0]?.title, "Neo-Tokyo", "Expected Neo-Tokyo title with -loc");
+    assert.strictEqual(sandbox.state.AutoCards.generation.pending[0]?.explicitType, "Location", "Expected Location type from -loc");
+    console.log("   ✔ Bundled AID-Getopt v1.2.0 (-vh, -Plite, -mclassic, -loc, Spider-Man) verified");
+}
+
+// 14. Wild-script inStop === true boundary defense & upstream command output preservation
+{
+    const { sandbox, ctx } = createMockAIDContext();
+    vm.runInContext(code, ctx);
+    // Enable Entity-Cards via /ec on turn 2 and warm up context
+    sandbox.AutoCards("input", "/ec");
+    sandbox.AutoCards("context", "Story beginning.", false);
+    sandbox.state.AutoCards.generation.cooldown = 0;
+    sandbox.state.AutoCards.database.titles.candidates.push(["Alaric", 1, 2]);
+    assert.strictEqual(sandbox.state.AutoCards.config.doAC, true, "Entity-Cards must be enabled before testing spontaneous discovery");
+
+    // Turn 3 with inStop === true (upstream wild third-party script stopped turn): must defer spontaneous gen
+    sandbox.info.actionCount = 3;
+    const [ctxStopped, stopFlagOut] = sandbox.AutoCards("context", "Recent Story:\nAlaric spoke softly.", true);
+    assert.strictEqual(stopFlagOut, true, "Incoming stop=true must be preserved");
+    assert.strictEqual(sandbox.state.AutoCards.generation.workpiece.title, undefined, "Spontaneous card generation MUST defer when inStop === true");
+    assert.strictEqual(sandbox.state.AutoCards.generation.cooldown, 0, "Cooldown must remain at 0 for next normal turn");
+
+    // Turn 4 with inStop === false: spontaneous card generation proceeds cleanly
+    sandbox.info.actionCount = 4;
+    const [ctxNormal, stopFlagNormal] = sandbox.AutoCards("context", "Recent Story:\nAlaric spoke softly.", false);
+    assert.strictEqual(stopFlagNormal, false);
+    assert.strictEqual(sandbox.state.AutoCards.generation.workpiece.title, "Alaric", "Deferred candidate must generate on next non-stopped turn");
+    assert(ctxNormal.includes("Alaric"), "Generation prompt for Alaric must be active on non-stopped turn");
+
+    // Upstream slash command output preservation vs /IE info Auto-Cards linking
+    const ieStatus = "/IE status -> Active Minds (1): Hilda";
+    assert.strictEqual(sandbox.AutoCards("output", ieStatus), ieStatus, "Upstream /IE status output must pass through untouched");
+
+    const amReport = "==================================================================\n  📦 Active AI Dungeon Modules (2 loaded)\n==================================================================";
+    assert.strictEqual(sandbox.AutoCards("output", amReport), amReport, "Upstream AID-Modules banner output must pass through untouched");
+
+    const ieInfoMindsOnly = "/IE info ->\n=== INNER ENTITY DIAGNOSTICS ===\n  Build: Ver.2_8_1-IE [minds-only]\n  Auto-Cards Linked: No";
+    const linkedInfo = sandbox.AutoCards("output", ieInfoMindsOnly);
+    assert(linkedInfo.includes("Auto-Cards Linked: Yes"), "Standalone EC must still upgrade Auto-Cards Linked: Yes on [minds-only] /IE info");
+
+    console.log("   ✔ Wild-script inStop === true deferral & upstream output preservation verified");
+}
+
 console.log("==================================================================");
-console.log("  🎉 ALL 12 Auto-Cards STANDALONE LIFECYCLE TESTS PASSED (100%)");
+console.log("  🎉 ALL 14 Auto-Cards STANDALONE LIFECYCLE TESTS PASSED (100%)");
 console.log("==================================================================");

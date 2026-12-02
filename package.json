@@ -1,10 +1,11 @@
 {
   "name": "auto-cards",
-  "version": "2.8.0",
+  "version": "3.0.0",
   "description": "Auto-Cards / Entity-Cards: Autonomous story card engine for AI Dungeon",
   "main": "src/library.js",
   "scripts": {
-    "test": "node test/test_aid_getopt.js && node test/test_autocards_lifecycle.js && node test/test_double_engine.js && node test/test_cscp_entity_cards.js"
+    "build": "node scripts/build.js",
+    "test": "node scripts/build.js && node test/test_aid_getopt.js && node test/test_autocards_lifecycle.js && node test/test_double_engine.js && node test/test_cscp_entity_cards.js && node test/test_card_content.js"
   },
   "keywords": [
     "ai-dungeon",

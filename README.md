@@ -5,7 +5,7 @@
 ### *LewdLeah's Auto-Cards with Named Entity Recognition (NER)*
 
 [![Engine: Auto-Cards](https://img.shields.io/badge/engine-Auto--Cards%20by%20LewdLeah-ff69b4.svg)](https://github.com/LewdLeah/Auto-Cards)
-[![Specification: AMS v1.1.0](https://img.shields.io/badge/spec-AMS%20v1.1.0-purple.svg)](https://github.com/viosca/aid-modules/blob/main/SPECIFICATION.md)
+[![Specification: CSCP v1.2.0](https://img.shields.io/badge/spec-CSCP%20v1.2.0-purple.svg)](https://github.com/viosca/aid-modules/blob/main/CSCP_SPECIFICATION.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 **An extension of [Auto-Cards](https://github.com/LewdLeah/Auto-Cards) by LewdLeah ❤️**
@@ -31,10 +31,11 @@ You can switch between **Entity Cards** mode and **Classic Auto-Cards** mode at 
 
 ## What Entity Cards Adds to Auto-Cards
 
-* **Two-Card Clean Architecture:** Splits configuration into two purposeful cards:
-  * **"Configure Auto-Cards" (Master):** Engine controls, cooldowns, turn delays, memory limits, and operating mode switcher (~18 lines).
-  * **"Configure Entity Cards" (Companion):** Entity status, active presets, container sentinels, and live editable template blocks.
-* **Card Persistence Guarantee:** When switched to Classic Auto-Cards mode, `Configure Entity Cards` is **never deleted**. It is safely preserved and marked `> Status: Inactive`. Switching back restores it seamlessly.
+* **Clean `SysConfig` & `SysTask` Categories (v3.0.0):** Isolates all system cards out of narrative lore tabs (`Person`, `Location`, `Organization`, `Thing`, `Event`):
+  * **`Auto-Cards [OFF|ON]` (`SysConfig`):** Persistent master engine controls, cooldowns, manual/auto trigger mode, memory limits, and Entity/Classic mode switcher. Never deleted when disabled; `[ON]`/`[OFF]`/`[Disabled]` badges show status directly in the card list, and deleting the card mid-adventure auto-respawns it from saved state.
+  * **`Entity Cards [OFF|ON]` (`SysConfig`):** Persistent companion card for entity presets, container sentinels, and live editable template blocks (`Status: Active` / `Inactive`).
+  * **`Auto-Cards Task — do not edit` (`SysTask`):** Transient Optimized Context / generation task card, kept separate from lore and automatically deduplicated.
+* **Manual Card Trigger Mode (`--manual` / `--scan` / `--next`):** Optionally keep passive candidate scanning and memory updates running while disabling automatic mid-story generation (`Card Creation Trigger: manual`), then inspect ranked candidates via `/ec --scan` and trigger the top pick on demand with `/ec --next`.
 * **Named Entity Recognition (NER) Schemas:** Calibrated YAML schemas for 5 entity categories (`Person`, `Location`, `Organization`, `Thing`, and `Event`), designed to fit neatly under AI Dungeon's default **100-token slider** in a single turn. `Person` schemas include 4-letter **MBTI profiles** for dense psychological grounding in minimal tokens.
 * **Model Awareness & Presets:** Automatically detects your active AI Dungeon model (`info.storyModel.name`) and selects the optimal schema tier:
   * **Standard (Default):** Balanced 5-type YAML schemas for mid-to-large models (DeepSeek, GLM, Gemma, Hearthfire, Equinox).
@@ -66,6 +67,9 @@ You can use either `/ec` or `/ac` in the AI Dungeon action input bar:
 | `/ec -a, --abort, cancel` | Terminates active card generation or memory compression in progress, resetting cooldowns and clearing task cards |
 | `/ec -m, --mode <mode>` | Switches engine mode: `-m entity` (NER, YAML schemas) or `-m classic` (prose prompt, bulleted lists) |
 | `/ec -P, --preset <name>` | Switches YAML schema preset: `-P standard`, `-P lite`, `-P authoring`, or `-P custom` |
+| `/ec --trigger <auto\|manual>`, `--manual`, `--auto` | Controls whether new entity cards generate automatically when cooldown hits 0 or only on demand |
+| `/ec -s, --scan, --check` | Lists ranked NER entity candidates detected in recent story history without generating a card |
+| `/ec -n, --next` | Immediately generates a card for the highest-ranked detected candidate (bypasses cooldown) |
 | `/ec --header <text>` | Sets a custom context header (e.g., `/ec --header "Codex Entities:"`) |
 | `/ec -i, --info, --diag` | Displays comprehensive system diagnostics (model, cache, scripts, cooldowns, card counts) |
 | `/ec -v, --version` | Displays active script build version, git commit hash, and build timestamp |
@@ -129,13 +133,14 @@ description: A legendary street samurai with cybernetic enhancements who navigat
 
 ---
 
-## Two-Card Configuration Architecture
+## Persistent Configuration Architecture (`SysConfig`)
 
-Configuration is cleanly partitioned between two story cards:
+Configuration is cleanly partitioned between two persistent `SysConfig` story cards (`System Modules [ON]`/`SysTask` handle bus/task state separately):
 
-### 1. "Configure Auto-Cards" (Master Card)
-Pinned near the top of your story cards list, this compact card manages core engine parameters:
+### 1. `"Auto-Cards [OFF|ON]"` (`type: "SysConfig"`)
+* `> Enable Auto-Cards:` Master enable/disable toggle (`true`/`false`) without deleting settings
 * `> Operating Mode:` Toggle between `Entity Cards` and `Classic Auto-Cards`
+* `> Card Creation Trigger:` Toggle between `auto` (generate when cooldown reaches 0) and `manual` (score candidates passively; use `/ec --scan` & `/ec --next`)
 * `> Minimum turns cooldown for new cards:` Story progression turns between generations (default `28`)
 * `> Maximum entry length for new cards:` Max character length (`700` in Entity mode, `600` in Classic mode)
 * `> Pin this config card near the top:` Keeps configuration cards accessible
@@ -144,9 +149,9 @@ Pinned near the top of your story cards list, this compact card manages core eng
 * `> Manual commands bypass title filters:` Allows explicit `/ec` and `/ac` commands to generate common entities, real-world locations, and short character names (`true`/`false`, default `true`)
 * `> Filter common entities from auto-detection:` Controls whether passive background auto-detection ignores common real-world cities, countries, and planets (`true`/`false`, default `true`)
 
-### 2. "Configure Entity Cards" (Companion Card)
+### 2. `"Entity Cards [OFF|ON]"` (`type: "SysConfig"`)
 Dedicated to Named Entity Recognition and prompt customization:
-* `> Status:` `Active` (when in Entity Cards mode) or `Inactive` (preserved when in Classic mode)
+* `> Status:` `Active` (when enabled in Entity Cards mode) or `Inactive` (preserved cleanly when disabled or in Classic mode)
 * `> Active Preset:` `Standard`, `Lite`, `Authoring`, or `Custom`
 * `> Auto-select preset by model:` Automatically adapts schema complexity based on your active AI Dungeon model
 * `> Context Header:` Custom header replacing `"World Lore:"` in context (default: `"Named Entities (NER):"`)
@@ -162,6 +167,16 @@ Dedicated to Named Entity Recognition and prompt customization:
 > 1. Incomplete YAML fields are cleanly merged across turns while stripping narrative hallucination.
 > 2. Story prose and NPC monologue scripts (such as `Inner-Entity`) are automatically paused across VMs, preventing narrative bleed into `Continue` clicks until the card reaches **100% completion**.
 > 3. Once complete, Entity Cards announces the addition and leaves story narration ready for your next normal player action.
+
+---
+
+## Script Manager Setup (Solo or Multi-Slot — No `AID-Getopt` Needed)
+
+* **Solo (Entity Cards only):** Load **Entity Cards (`05_w3s9zrrvt`)** by itself. `aid-getopt` (`v1.2.0`) and `loadCSCP()` are bundled directly inside [`src/library.js`](src/library.js), so zero companion slots are required.
+* **Multi-Slot Stack (with Inner Entity or other CSCP scripts):**
+  * **Slot 1:** `AID-Modules` (`jHwEbn7_bYGC`, `v1.2.0`)
+  * **Slots 2 & 3 (either order):** `Entity Cards` (`05_w3s9zrrvt`, `v3.0.0`) + `Inner Entity (Minds)` (`bL_qS9DsI5wI`, `v3.0.0`)
+* **No `AID-Getopt` slot required:** `AID-Getopt` is now a developer library only and does not need to be added to your adventure or scenario Script Manager.
 
 ---
 
