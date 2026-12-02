@@ -8,9 +8,9 @@
 //
 //                        Entity Cards (Ver.3_0_0-EC)
 //
-//   Build Generation: 2026-12-02 06:55:01 UTC
-//   Git Commit:       f155632
-//   Submodules:       AID-Getopt: 9ca47f4
+//   Build Generation: 2026-12-02 07:07:43 UTC
+//   Git Commit:       fa22138
+//   Submodules:       AID-Getopt: 171f4d9
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
 //   Paste this whole file as your ENTIRE "Library" tab. Replace what is there,
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2026-12-02 06:55:01 UTC
+- Build Generation: 2026-12-02 07:07:43 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -39,8 +39,8 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 */
 
 var EC_BUILD_VERSION = "3.0.0";
-var EC_BUILD_TIMESTAMP = "2026-12-02 06:55:01 UTC";
-var EC_BUILD_GIT_HASH = "f155632";
+var EC_BUILD_TIMESTAMP = "2026-12-02 07:07:43 UTC";
+var EC_BUILD_GIT_HASH = "fa22138";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -578,8 +578,8 @@ if (typeof globalThis !== "undefined") {
     "use strict";
 
     const VERSION = "1.2.0";
-    const GIT_HASH = "1f4e6c1";
-    const BUILD_TIME = "2026-11-30 19:40:47 UTC";
+    const GIT_HASH = "ca96d11";
+    const BUILD_TIME = "2026-12-02 07:06:30 UTC";
 
     /**
      * Unwraps player input across Say, Do, and Story modes in AI Dungeon.
