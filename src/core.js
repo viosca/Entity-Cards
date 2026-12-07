@@ -823,7 +823,7 @@ description: {1 concise sentence narrative summary}
     const EC_COMMAND_SPEC = {
         version: { short: "v", type: "boolean" },
         help:    { short: "h", aliases: ["?"], type: "boolean" },
-        info:    { short: "i", aliases: ["diag", "diagnostics", "debug", "sysinfo"], type: "boolean" },
+        info:    { short: "i", aliases: ["diag", "diagnostics", "debug", "sysinfo", "you"], type: "boolean" },
         abort:   { short: "a", aliases: ["cancel", "stop"], type: "boolean" },
         scan:    { short: "s", aliases: ["check", "candidates", "list"], type: "boolean" },
         next:    { short: "n", aliases: ["generate-next"], type: "boolean" },
@@ -5991,6 +5991,7 @@ description: {1 concise sentence narrative summary}
             return true;
         }
         static redoCard(request, useOldInfo, newInfo) {
+            request = { ...request };
             const card = getIntendedCard(request.title)[0];
             const oldCard = O.f({...card});
             if (!eraseCard(card)) {

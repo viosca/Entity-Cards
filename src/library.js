@@ -8,8 +8,8 @@
 //
 //                        Entity Cards (Ver.3_0_0-EC)
 //
-//   Build Generation: 2026-12-02 07:07:43 UTC
-//   Git Commit:       fa22138
+//   Build Generation: 2026-12-07 06:15:54 UTC
+//   Git Commit:       b957a96
 //   Submodules:       AID-Getopt: 171f4d9
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2026-12-02 07:07:43 UTC
+- Build Generation: 2026-12-07 06:15:54 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -39,8 +39,8 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 */
 
 var EC_BUILD_VERSION = "3.0.0";
-var EC_BUILD_TIMESTAMP = "2026-12-02 07:07:43 UTC";
-var EC_BUILD_GIT_HASH = "fa22138";
+var EC_BUILD_TIMESTAMP = "2026-12-07 06:15:54 UTC";
+var EC_BUILD_GIT_HASH = "b957a96";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -1925,7 +1925,7 @@ description: {1 concise sentence narrative summary}
     const EC_COMMAND_SPEC = {
         version: { short: "v", type: "boolean" },
         help:    { short: "h", aliases: ["?"], type: "boolean" },
-        info:    { short: "i", aliases: ["diag", "diagnostics", "debug", "sysinfo"], type: "boolean" },
+        info:    { short: "i", aliases: ["diag", "diagnostics", "debug", "sysinfo", "you"], type: "boolean" },
         abort:   { short: "a", aliases: ["cancel", "stop"], type: "boolean" },
         scan:    { short: "s", aliases: ["check", "candidates", "list"], type: "boolean" },
         next:    { short: "n", aliases: ["generate-next"], type: "boolean" },
@@ -7093,6 +7093,7 @@ description: {1 concise sentence narrative summary}
             return true;
         }
         static redoCard(request, useOldInfo, newInfo) {
+            request = { ...request };
             const card = getIntendedCard(request.title)[0];
             const oldCard = O.f({...card});
             if (!eraseCard(card)) {
