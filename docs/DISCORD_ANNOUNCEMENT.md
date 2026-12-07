@@ -79,3 +79,19 @@ Major updates are now live across **AID-Modules (`v1.2.0`)**, **Entity Cards (`v
 • https://github.com/viosca/Entity-Cards
 • https://github.com/viosca/Inner-Entity
 ```
+
+---
+
+## Part 4: Latest Release Update (`-i` Do-Mode & `--redo` Fixes)
+
+```markdown
+📇 **Entity Cards (`Ver.3.0.0-EC`) — Bugfix Update**
+
+A quick bugfix update is live on AI Dungeon and GitHub!
+
+### 🛠️ What's Fixed:
+• **`/ec -i` in Do Mode:** Added `"you"` as an alias on `info` so AI Dungeon's Do-mode `-i` → `-you` pronoun substitution prints diagnostics cleanly instead of creating a `"You"` Story Card.
+• **`/ec -r "<Title>"` (`redoCard`):** Fixed a crash (`TypeError` on frozen request objects) when regenerating an existing Story Card.
+
+🔗 **GitHub:** https://github.com/viosca/Entity-Cards
+```
