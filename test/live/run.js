@@ -1,0 +1,112 @@
+"use strict";
+
+/**
+ * Pre-Publish Live Regression for Entity-Cards (EC)
+ *
+ * Tests the local built src/library.js in a persistent unpublished
+ * [TEST-Regression] draft scenario (viewPublished: false), keeping only the
+ * latest adventure unless --keep is passed (or --ephemeral to delete on exit).
+ */
+
+const assert = require("assert");
+const path = require("path");
+const {
+    REGRESSION_PROMPT,
+    getRepoBuildMeta,
+    sendTurn,
+    driveContinues,
+    sendAndExpect,
+    findCard,
+    assertCard,
+    assertNoLeak,
+    runSuite
+} = require("aid-testlib/live");
+
+const EC_ROOT = path.resolve(__dirname, "../..");
+
+async function main() {
+    const libPath = path.join(EC_ROOT, "src/library.js");
+    const meta = getRepoBuildMeta(EC_ROOT, libPath);
+
+    console.log("==================================================================");
+    console.log("  PRE-PUBLISH REGRESSION: Entity-Cards (Live Draft)");
+    console.log("==================================================================");
+
+    await runSuite("Entity-Cards (EC)", {
+        meta,
+        testbed: {
+            key: "ec",
+            title: "[TEST-Regression] Entity-Cards",
+            prompt: REGRESSION_PROMPT,
+            hooks: {
+                sharedLibrary: libPath,
+                onInput: path.join(EC_ROOT, "src/input.js"),
+                onModelContext: path.join(EC_ROOT, "src/context.js"),
+                onOutput: path.join(EC_ROOT, "src/output.js")
+            }
+        }
+    }, async ({ client, bed, adv, step }) => {
+        console.log(`  Draft Adventure: ${adv.shortId} (Scenario: ${bed.hostId})`);
+
+        await step("/ec -v", async () => {
+            const { text } = await sendAndExpect(client, adv, "/ec -v", /Entity[- ]Cards|Ver\./i);
+            meta.runtimeVersion = text.replace(/^\/EC version ->\s*/i, "").trim();
+        });
+
+        await step("/ec -h", async () => {
+            await sendAndExpect(client, adv, "/ec -h", "/ec");
+        });
+
+        await step("/ec -i (Do-mode -you alias)", async () => {
+            await sendAndExpect(client, adv, "/ec -i", /Entity[- ]Cards|Diagnostics|Mode/i);
+        });
+
+        await step("/ec -s (scan rich opening prompt)", async () => {
+            await sendAndExpect(client, adv, "/ec -s", /scan/i);
+        });
+
+        await step('/ec "Elena" -p (live Person card gen)', async () => {
+            await sendTurn(client, adv.id, adv.shortId, '/ec "Elena" -p');
+            await driveContinues(client, adv.id, adv.shortId, 6);
+            await assertCard(
+                client,
+                adv.shortId,
+                c => /Configure[\s\S]*(?:Auto-Cards|Entity\s*Cards)|^Entity\s*Cards/i.test(c.title || ""),
+                "Expected Configure Auto-Cards / Entity Cards card"
+            );
+            const elenaCard = await assertCard(client, adv.shortId, /^Elena$/i, "Expected generated 'Elena' Story Card");
+            assertNoLeak(elenaCard.value || "", [/ENTITY_BEGIN/, ">>>", "<<<"], "Sentinel/marker leaked into Elena card");
+        });
+
+        await step("post-generation continue cleanliness", async () => {
+            const { text } = await sendAndExpect(client, adv, "", () => true, { type: "continue" });
+            assertNoLeak(text, [/>>>/, /<<</, /ENTITY_BEGIN/, /\/ec\b/i], "Post-generation prose leaked EC markers");
+        });
+
+        await step('/ec "Valdor" -loc + /ec --abort', async () => {
+            await sendTurn(client, adv.id, adv.shortId, '/ec "Valdor" -loc');
+            await sendAndExpect(client, adv, "/ec --abort", /abort/i);
+            const valdor = await findCard(client, adv.shortId, /^Valdor$/i);
+            assert(!valdor, "Aborted 'Valdor' card should not have been created");
+        });
+
+        await step('/ec -r "Elena" (redoCard)', async () => {
+            await sendTurn(client, adv.id, adv.shortId, '/ec -r "Elena"');
+            await driveContinues(client, adv.id, adv.shortId, 6);
+            const elenaCard = await assertCard(client, adv.shortId, /^Elena$/i);
+            assert((elenaCard.value || "").trim().length > 10, "Expected Elena card populated after /ec -r");
+        });
+
+        await step("/ec -m classic -> /ec -m entity", async () => {
+            await sendAndExpect(client, adv, "/ec -m classic", /classic/i);
+            await sendAndExpect(client, adv, "/ec -m entity", /entity/i);
+        });
+
+        console.log("\n  ✔ Entity-Cards pre-publish regression PASSED!");
+    });
+}
+
+main().catch(err => {
+    console.error("\n  ✖ Entity-Cards regression FAILED:", err);
+    process.exit(1);
+});

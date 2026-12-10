@@ -5,6 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const assert = require("assert");
+const { createSlotVM: createAidSlotVM } = require("aid-testlib/unit");
 
 const ROOT_DIR = path.resolve(__dirname, "..");
 const LIB_PATH = path.join(ROOT_DIR, "src", "library.js");
@@ -19,32 +20,8 @@ console.log("  TEST SUITE: Entity-Cards CSCP Capability Yielding & Multi-VM");
 console.log("  Target: " + LIB_PATH);
 console.log("==================================================================");
 
-function createSlotVM(sharedCards, sharedInfo, sharedHistory, slotState) {
-    const sandbox = {
-        log: () => {},
-        console: { log: () => {}, error: console.error },
-        Math, String, Array, Object, Number, RegExp, Set, Map, JSON,
-        parseInt, parseFloat, isNaN, isFinite, Date,
-        text: "",
-        stop: false,
-        history: sharedHistory,
-        storyCards: sharedCards,
-        info: sharedInfo,
-        state: slotState,
-        addStoryCard(...args) {
-            let card = (args.length === 1)
-                ? { title: args[0], entry: "", keys: "", type: "class", description: "" }
-                : { keys: args[0], entry: args[1], type: args[2], title: args[3], description: args[4] };
-            sharedCards.push(card);
-            return card;
-        },
-        removeStoryCard(index) {
-            sharedCards.splice(index, 1);
-        }
-    };
-    sandbox.globalThis = sandbox;
-    return { sandbox, ctx: vm.createContext(sandbox) };
-}
+const createSlotVM = (storyCards, info, history, state) =>
+    createAidSlotVM({ storyCards, info, history, state, log: () => {} });
 
 // ----------------------------------------------------------------------------
 // Test 1: loadCSCP() Unit Verification inside Entity-Cards

@@ -5,7 +5,12 @@
   "main": "src/library.js",
   "scripts": {
     "build": "node scripts/build.js",
-    "test": "node scripts/build.js && node test/test_aid_getopt.js && node test/test_autocards_lifecycle.js && node test/test_double_engine.js && node test/test_cscp_entity_cards.js && node test/test_card_content.js"
+    "test": "node scripts/build.js && node test/test_aid_getopt.js && node test/test_autocards_lifecycle.js && node test/test_double_engine.js && node test/test_cscp_entity_cards.js && node test/test_card_content.js",
+    "test:live": "node test/live/run.js"
+  },
+  "devDependencies": {
+    "aid-connector": "^0.2.0",
+    "aid-testlib": "^0.1.0"
   },
   "keywords": [
     "ai-dungeon",
