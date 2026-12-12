@@ -8,8 +8,8 @@
 //
 //                        Entity Cards (Ver.3_0_0-EC)
 //
-//   Build Generation: 2026-12-07 06:15:54 UTC
-//   Git Commit:       b957a96
+//   Build Generation: 2026-12-12 04:47:15 UTC
+//   Git Commit:       ea99734
 //   Submodules:       AID-Getopt: 171f4d9
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2026-12-07 06:15:54 UTC
+- Build Generation: 2026-12-12 04:47:15 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -39,8 +39,8 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 */
 
 var EC_BUILD_VERSION = "3.0.0";
-var EC_BUILD_TIMESTAMP = "2026-12-07 06:15:54 UTC";
-var EC_BUILD_GIT_HASH = "b957a96";
+var EC_BUILD_TIMESTAMP = "2026-12-12 04:47:15 UTC";
+var EC_BUILD_GIT_HASH = "ea99734";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -3784,11 +3784,7 @@ description: {1 concise sentence narrative summary}
                     AC.signal.upstreamError = cleanSpaces(AC.signal.upstreamError.trimEnd());
                 }
                 logToCard(logCard, AC.signal.upstreamError);
-                if (getStateMessage() === AC.signal.upstreamError) {
-                    state.message = AC.signal.upstreamError + " ";
-                } else {
-                    state.message = AC.signal.upstreamError;
-                }
+                aidEmitToast(aidFormatToast("EC", "ERROR", AC.signal.upstreamError));
                 return;
             }
             function hadError() {
@@ -6030,9 +6026,7 @@ description: {1 concise sentence narrative summary}
                             : (cardTitle ? `Generated "${cardTitle}"${typeLabel} (100%): Card added to Story Cards!` : `Generated Story Card (100%)!`);
 
                         if (AC.config.progressDisplay === "toast") {
-                            if (typeof state === "object" && state) {
-                                state.message = `[Entity-Cards] ${doneLabel} Ready for your next action.`;
-                            }
+                            aidEmitToast(aidFormatToast("EC", isComp ? "COMPRESS" : "GEN", cardTitle || "", `[Entity-Cards] ${doneLabel} Ready for your next action.`));
                             CODOMAIN.initialize("\n");
                         } else {
                             CODOMAIN.initialize(
@@ -6042,9 +6036,7 @@ description: {1 concise sentence narrative summary}
                     } else {
                         const prefix = cardTitle ? `${isComp ? "Compressing" : "Generating"} "${cardTitle}"${typeLabel}: ` : "";
                         if (AC.config.progressDisplay === "toast") {
-                            if (typeof state === "object" && state) {
-                                state.message = `[Entity-Cards] ${prefix}Progress: ${percent}% (Click Continue)`;
-                            }
+                            aidEmitToast(aidFormatToast("EC", "PROGRESS", cardTitle || "", `[Entity-Cards] ${prefix}Progress: ${percent}% (Click Continue)`));
                             CODOMAIN.initialize("\n");
                         } else {
                             CODOMAIN.initialize(
@@ -8982,6 +8974,29 @@ description: {1 concise sentence narrative summary}
             }
         }, 4);
     }
+    function aidFormatToast(mod, op, subject, msg) {
+        return (msg === undefined || subject === undefined || subject === null || subject === "")
+            ? `${String(mod).toUpperCase()}::${String(op).toUpperCase()}::${msg === undefined ? subject : msg}`
+            : `${String(mod).toUpperCase()}::${String(op).toUpperCase()}::${subject}::${msg}`;
+    }
+    function aidEmitToast(lines, replaceExisting = false) {
+        const list = (Array.isArray(lines) ? lines : [lines]).map(l => String(l || "").trim()).filter(Boolean);
+        if (list.length === 0 || typeof state !== "object" || !state) return;
+        const turn = (typeof info === "object" && info && Number.isFinite(info.actionCount)) ? info.actionCount : -1;
+        const existingMsg = (typeof state.message === "string") ? state.message : "";
+        const sameTurn = (turn !== -1) && (state._aid_toast_turn === turn);
+        const hasForeign = !replaceExisting && existingMsg.trim() !== "" && (sameTurn || existingMsg !== state._aid_toast_last);
+        if (hasForeign) {
+            const newLines = list.filter(l => !existingMsg.includes(l));
+            if (newLines.length > 0) {
+                state.message = `${existingMsg.trimEnd()}\n${newLines.join("\n")}`;
+            }
+        } else {
+            state.message = list.join("\n");
+        }
+        if (turn !== -1) state._aid_toast_turn = turn;
+        state._aid_toast_last = state.message;
+    }
     // Implement state.message toasts without interfering with the operation of other possible scripts
     function postMessages() {
         const preMessage = getStateMessage();
@@ -8990,19 +9005,8 @@ description: {1 concise sentence narrative summary}
             // One or more pending Auto-Cards messages exist
             if (!AC.message.suppress) {
                 // Message suppression is off
-                let newMessage = "Auto-Cards:\n";
-                if (AC.message.pending.length === 1) {
-                    newMessage += AC.message.pending[0];
-                } else {
-                    newMessage += AC.message.pending.map(
-                        (messageLine, index) => ("#" + (index + 1) + ": " + messageLine)
-                    ).join("\n");
-                }
-                if (preMessage === newMessage) {
-                    // Introduce a minor variation to facilitate repetition of the previous message toast
-                    newMessage = newMessage.replace("Auto-Cards:\n", "Auto-Cards: \n");
-                }
-                state.message = newMessage;
+                const formatted = AC.message.pending.map(line => aidFormatToast("EC", "INFO", line));
+                aidEmitToast(formatted);
             }
             // Clear the pending messages queue after posting or suppressing messages
             AC.message.pending = [];

@@ -231,6 +231,7 @@ const clean = (s) => (typeof s === "string" ? s.replace(/\u200D\u200B\u200C\u200
     sandbox.text = "appearance: Muscular\n";
     const progToast = sandbox.AutoCards("output", "appearance: Muscular\n");
     assert.strictEqual(progToast.trim(), "", "Toast mode must suppress story line output");
+    assert(sandbox.state.message.includes("EC::PROGRESS::Thorin::"), `Expected EC::PROGRESS::Thorin::, got: ${sandbox.state.message}`);
     assert(sandbox.state.message.includes('[Entity-Cards] Generating "Thorin" [Person]: Progress:'), "Toast mode must update state.message in place");
     console.log("   ✔ progressDisplay: toast cleanly updates state.message without consuming story display lines");
 
@@ -263,6 +264,7 @@ const clean = (s) => (typeof s === "string" ? s.replace(/\u200D\u200B\u200C\u200
     sandbox.text = "Description: A master blacksmith.\nENTITY_END\n";
     const progDoneToast = sandbox.AutoCards("output", sandbox.text);
     assert.strictEqual(progDoneToast.trim(), "", "Toast mode on 100% must suppress story line output");
+    assert(sandbox.state.message.includes("EC::GEN::Thorin::"), `Expected EC::GEN::Thorin::, got: ${sandbox.state.message}`);
     assert(sandbox.state.message.includes('Generated "Thorin" [Person] (100%): Card added to Story Cards!'), "Toast mode on 100% must update state.message with completion notice");
     console.log("   ✔ 100% completion in toast mode updates state.message with completion notice");
 
