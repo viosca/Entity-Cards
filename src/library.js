@@ -8,8 +8,8 @@
 //
 //                        Entity Cards (Ver.3_0_0-EC)
 //
-//   Build Generation: 2026-12-12 04:47:15 UTC
-//   Git Commit:       ea99734
+//   Build Generation: 2026-12-12 04:56:33 UTC
+//   Git Commit:       bbf7b71
 //   Submodules:       AID-Getopt: 171f4d9
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2026-12-12 04:47:15 UTC
+- Build Generation: 2026-12-12 04:56:33 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -39,8 +39,8 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 */
 
 var EC_BUILD_VERSION = "3.0.0";
-var EC_BUILD_TIMESTAMP = "2026-12-12 04:47:15 UTC";
-var EC_BUILD_GIT_HASH = "ea99734";
+var EC_BUILD_TIMESTAMP = "2026-12-12 04:56:33 UTC";
+var EC_BUILD_GIT_HASH = "bbf7b71";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -3784,7 +3784,7 @@ description: {1 concise sentence narrative summary}
                     AC.signal.upstreamError = cleanSpaces(AC.signal.upstreamError.trimEnd());
                 }
                 logToCard(logCard, AC.signal.upstreamError);
-                aidEmitToast(aidFormatToast("EC", "ERROR", AC.signal.upstreamError));
+                aidEmitToast(aidFormatToast("EC", "ERR", AC.signal.upstreamError));
                 return;
             }
             function hadError() {
@@ -6026,7 +6026,7 @@ description: {1 concise sentence narrative summary}
                             : (cardTitle ? `Generated "${cardTitle}"${typeLabel} (100%): Card added to Story Cards!` : `Generated Story Card (100%)!`);
 
                         if (AC.config.progressDisplay === "toast") {
-                            aidEmitToast(aidFormatToast("EC", isComp ? "COMPRESS" : "GEN", cardTitle || "", `[Entity-Cards] ${doneLabel} Ready for your next action.`));
+                            aidEmitToast(aidFormatToast("EC", isComp ? "COMP" : "GEN", cardTitle || "", `[Entity-Cards] ${doneLabel} Ready for your next action.`));
                             CODOMAIN.initialize("\n");
                         } else {
                             CODOMAIN.initialize(
@@ -6036,7 +6036,7 @@ description: {1 concise sentence narrative summary}
                     } else {
                         const prefix = cardTitle ? `${isComp ? "Compressing" : "Generating"} "${cardTitle}"${typeLabel}: ` : "";
                         if (AC.config.progressDisplay === "toast") {
-                            aidEmitToast(aidFormatToast("EC", "PROGRESS", cardTitle || "", `[Entity-Cards] ${prefix}Progress: ${percent}% (Click Continue)`));
+                            aidEmitToast(aidFormatToast("EC", "PROG", cardTitle || "", `[Entity-Cards] ${prefix}Progress: ${percent}% (Click Continue)`));
                             CODOMAIN.initialize("\n");
                         } else {
                             CODOMAIN.initialize(

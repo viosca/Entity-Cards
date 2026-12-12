@@ -2682,7 +2682,7 @@ description: {1 concise sentence narrative summary}
                     AC.signal.upstreamError = cleanSpaces(AC.signal.upstreamError.trimEnd());
                 }
                 logToCard(logCard, AC.signal.upstreamError);
-                aidEmitToast(aidFormatToast("EC", "ERROR", AC.signal.upstreamError));
+                aidEmitToast(aidFormatToast("EC", "ERR", AC.signal.upstreamError));
                 return;
             }
             function hadError() {
@@ -4924,7 +4924,7 @@ description: {1 concise sentence narrative summary}
                             : (cardTitle ? `Generated "${cardTitle}"${typeLabel} (100%): Card added to Story Cards!` : `Generated Story Card (100%)!`);
 
                         if (AC.config.progressDisplay === "toast") {
-                            aidEmitToast(aidFormatToast("EC", isComp ? "COMPRESS" : "GEN", cardTitle || "", `[Entity-Cards] ${doneLabel} Ready for your next action.`));
+                            aidEmitToast(aidFormatToast("EC", isComp ? "COMP" : "GEN", cardTitle || "", `[Entity-Cards] ${doneLabel} Ready for your next action.`));
                             CODOMAIN.initialize("\n");
                         } else {
                             CODOMAIN.initialize(
@@ -4934,7 +4934,7 @@ description: {1 concise sentence narrative summary}
                     } else {
                         const prefix = cardTitle ? `${isComp ? "Compressing" : "Generating"} "${cardTitle}"${typeLabel}: ` : "";
                         if (AC.config.progressDisplay === "toast") {
-                            aidEmitToast(aidFormatToast("EC", "PROGRESS", cardTitle || "", `[Entity-Cards] ${prefix}Progress: ${percent}% (Click Continue)`));
+                            aidEmitToast(aidFormatToast("EC", "PROG", cardTitle || "", `[Entity-Cards] ${prefix}Progress: ${percent}% (Click Continue)`));
                             CODOMAIN.initialize("\n");
                         } else {
                             CODOMAIN.initialize(

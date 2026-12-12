@@ -231,7 +231,7 @@ const clean = (s) => (typeof s === "string" ? s.replace(/\u200D\u200B\u200C\u200
     sandbox.text = "appearance: Muscular\n";
     const progToast = sandbox.AutoCards("output", "appearance: Muscular\n");
     assert.strictEqual(progToast.trim(), "", "Toast mode must suppress story line output");
-    assert(sandbox.state.message.includes("EC::PROGRESS::Thorin::"), `Expected EC::PROGRESS::Thorin::, got: ${sandbox.state.message}`);
+    assert(sandbox.state.message.includes("EC::PROG::Thorin::"), `Expected EC::PROG::Thorin::, got: ${sandbox.state.message}`);
     assert(sandbox.state.message.includes('[Entity-Cards] Generating "Thorin" [Person]: Progress:'), "Toast mode must update state.message in place");
     console.log("   ✔ progressDisplay: toast cleanly updates state.message without consuming story display lines");
 
