@@ -1,6 +1,6 @@
 {
   "name": "auto-cards",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "Auto-Cards / Entity-Cards: Autonomous story card engine for AI Dungeon",
   "main": "src/library.js",
   "scripts": {

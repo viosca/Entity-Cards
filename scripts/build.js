@@ -77,7 +77,7 @@ function main() {
     const timestamp = getTimestamp();
 
     const { wrapped: bundledGetopt, getoptHash, srcPath: getoptSrcPath } = loadBundledGetopt();
-    console.log(`   Version:    ${version}-EC`);
+    console.log(`   Version:    ${version}`);
     console.log(`   Git Commit: ${gitHash}`);
     console.log(`   AID-Getopt: ${getoptHash} (${path.relative(ROOT_DIR, getoptSrcPath)})`);
     console.log(`   Build Time: ${timestamp}`);
@@ -88,7 +88,7 @@ function main() {
 //
 //                             USE THIS VERSION
 //
-//                        Entity Cards (Ver.${verUnderscore}-EC)
+//                        Entity Cards (Ver.${verUnderscore})
 //
 //   Build Generation: ${timestamp}
 //   Git Commit:       ${gitHash}

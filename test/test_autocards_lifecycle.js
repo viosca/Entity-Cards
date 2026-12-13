@@ -450,7 +450,7 @@ const clean = (s) => (typeof s === "string" ? s.replace(/\u200D\u200B\u200C\u200
     // Bundled short flags: -vh emits both version (with AID-Getopt v1.2.0) and help
     sandbox.AutoCards("input", "/ec -vh");
     const vhOut = sandbox.AutoCards("output", "");
-    assert(vhOut.includes("/EC version -> Entity Cards Ver.3.0.0-EC"), `Expected 3.0.0 version in -vh output, got: ${vhOut}`);
+    assert(vhOut.includes("/EC version -> Entity Cards Ver.3.1.0"), `Expected 3.1.0 version in -vh output, got: ${vhOut}`);
     assert(vhOut.includes("AID-Getopt v1.2.0"), `Expected AID-Getopt v1.2.0 parser diag in -vh output, got: ${vhOut}`);
     assert(vhOut.includes("/EC help -> Entity Cards Commands:"), "Expected /EC help in -vh output");
 
