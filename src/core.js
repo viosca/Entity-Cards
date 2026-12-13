@@ -690,6 +690,9 @@ description: {1 concise sentence narrative summary}
         const sayMatch = str.match(/(?:^|\n)(?:>\s*)?(?:You|[A-Za-z0-9_]+)\s*(?:says?|asks?|exclaims?|shouts?),?\s*["“]([\s\S]*?)["”]\s*$/i);
         if (sayMatch) {
             str = sayMatch[1].trim();
+            if (str.startsWith("/") && (str.match(/"/g) || []).length % 2 === 1) {
+                str += '"';
+            }
         }
         // Clean trailing speech/sentence punctuation at end of command (preserving -? and closing quotes)
         if (str !== "-?" && str !== "--?") {

@@ -8,9 +8,9 @@
 //
 //                        Entity Cards (Ver.3_0_0-EC)
 //
-//   Build Generation: 2026-12-12 04:56:33 UTC
-//   Git Commit:       bbf7b71
-//   Submodules:       AID-Getopt: 171f4d9
+//   Build Generation: 2026-12-13 05:57:29 UTC
+//   Git Commit:       d134ad3
+//   Submodules:       AID-Getopt: 150c7a1
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
 //   Paste this whole file as your ENTIRE "Library" tab. Replace what is there,
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2026-12-12 04:56:33 UTC
+- Build Generation: 2026-12-13 05:57:29 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -39,8 +39,8 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 */
 
 var EC_BUILD_VERSION = "3.0.0";
-var EC_BUILD_TIMESTAMP = "2026-12-12 04:56:33 UTC";
-var EC_BUILD_GIT_HASH = "bbf7b71";
+var EC_BUILD_TIMESTAMP = "2026-12-13 05:57:29 UTC";
+var EC_BUILD_GIT_HASH = "d134ad3";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -578,8 +578,8 @@ if (typeof globalThis !== "undefined") {
     "use strict";
 
     const VERSION = "1.2.0";
-    const GIT_HASH = "ca96d11";
-    const BUILD_TIME = "2026-12-02 07:06:30 UTC";
+    const GIT_HASH = "dd078ec";
+    const BUILD_TIME = "2026-12-13 05:57:01 UTC";
 
     /**
      * Unwraps player input across Say, Do, and Story modes in AI Dungeon.
@@ -603,6 +603,9 @@ if (typeof globalThis !== "undefined") {
         const sayMatch = str.match(/(?:^|\n)(?:>\s*)?(?:[^\n"“]+?)\s*(?:says?|asks?|exclaims?|shouts?),?\s*["“]([\s\S]*?)["”][\s.!?]*$/i);
         if (sayMatch) {
             str = sayMatch[1].trim();
+            if (str.startsWith("/") && (str.match(/"/g) || []).length % 2 === 1) {
+                str += '"';
+            }
         } else {
             // 2. Action prefix unpacking (Do mode: e.g. "> You /cmd", "> Jonathon /cmd", "> [AI...] Author as Jonathon /cmd")
             // When input starts with ">", unwrap the actor prefix (which can be any character name / prompt wrapper before the slash command)
@@ -1792,6 +1795,9 @@ description: {1 concise sentence narrative summary}
         const sayMatch = str.match(/(?:^|\n)(?:>\s*)?(?:You|[A-Za-z0-9_]+)\s*(?:says?|asks?|exclaims?|shouts?),?\s*["“]([\s\S]*?)["”]\s*$/i);
         if (sayMatch) {
             str = sayMatch[1].trim();
+            if (str.startsWith("/") && (str.match(/"/g) || []).length % 2 === 1) {
+                str += '"';
+            }
         }
         // Clean trailing speech/sentence punctuation at end of command (preserving -? and closing quotes)
         if (str !== "-?" && str !== "--?") {
