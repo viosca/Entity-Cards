@@ -60,6 +60,31 @@ function loadBundledGetopt() {
     return { wrapped, getoptHash, srcPath };
 }
 
+function loadAdapters() {
+    const adaptersDir = path.join(ROOT_DIR, "src", "adapters");
+    if (!fs.existsSync(adaptersDir)) {
+        return "";
+    }
+    const files = fs.readdirSync(adaptersDir).filter(f => f.endsWith(".js")).sort();
+    if (files.length === 0) {
+        return "";
+    }
+    const parts = [
+        "",
+        "// ============================================================================",
+        "// BUNDLED INTEROP ADAPTERS",
+        "// ============================================================================",
+        ""
+    ];
+    for (const file of files) {
+        const raw = fs.readFileSync(path.join(adaptersDir, file), "utf8").trim();
+        parts.push(`// Adapter: ${file}`);
+        parts.push(`(function () {\n"use strict";\n${raw}\n})();`);
+        parts.push("");
+    }
+    return parts.join("\n");
+}
+
 function main() {
     console.log("==================================================================");
     console.log("  BUILDING Entity-Cards Standalone Artifact (src/library.js)");
@@ -116,7 +141,8 @@ function main() {
         process.exit(1);
     }
 
-    const finalCode = coreCode.replace(anchor, `${bundledGetopt}\n\n${anchor}`);
+    const adaptersSection = loadAdapters();
+    const finalCode = coreCode.replace(anchor, `${bundledGetopt}\n\n${anchor}`) + (adaptersSection ? `\n${adaptersSection}` : "");
 
     try {
         new vm.Script(finalCode);
