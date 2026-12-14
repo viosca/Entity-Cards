@@ -34,6 +34,16 @@ async function main() {
 
     await runSuite("Entity-Cards (EC)", {
         meta,
+        reportPath: path.join(EC_ROOT, "TEST_RESULTS.md"),
+        reportMeta: {
+            unitSuites: [
+                "test_aid_getopt.js",
+                "test_autocards_lifecycle.js",
+                "test_double_engine.js",
+                "test_cscp_entity_cards.js",
+                "test_card_content.js"
+            ]
+        },
         testbed: {
             key: "ec",
             title: "[TEST-Regression] Entity-Cards",
