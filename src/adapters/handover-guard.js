@@ -7,8 +7,10 @@
  */
 const HANDOVER_TITLE_RX = /^\s*Inner Self Hand-over:\s*(.+?)\s*$/i;
 const HANDOUT_TITLE_RX = /^\s*Inner Self Hand-out\s*$/i;
-const BONDS_CONFIG_RX = /^\s*(?:Inner Self\s*\/\s*)?Bonds Config\s*$/i;
+const BONDS_CONFIG_RX = /^\s*(?:(?:Inner Self\s*\/\s*)?Bonds\s+(?:Config|Diagnostics|record\s+data\b.*)|\u2665\s*Bond\b.*)$/i;
 const NEMESIS_CONFIG_RX = /^\s*(?:Configure\s+Nemesis|\u2694\s*Nemesis\b|\u2699\s*Nemesis\b)\s*$/i;
+const STATS_CARD_RX = /^\s*Stats(?:\s*:|\s+(?:Settings|Data|Diagnostics)\b)/i;
+const CONFIGURE_IS_RX = /^\s*Configure\s+Inner\s+Self\s*$/i;
 
 const KEEP_GENERIC_TAG_RX = /\{\s*(?:bond|bondscene)\s*:|\(\s*bond\s*=|\{\s*[A-Za-z][A-Za-z' -]{0,30}:\s*(?![\x60"'\u201C\u2018])[^{}\n]*\}|\{\s*none\s*\}/i;
 const NEMESIS_BEGIN_RX = /NEMESIS\s+RECORD\s+BEGIN|<<NEMESIS>>/i;
@@ -51,7 +53,9 @@ if (typeof registerECInteropAdapter === "function") {
                     HANDOVER_TITLE_RX,
                     HANDOUT_TITLE_RX,
                     BONDS_CONFIG_RX,
-                    NEMESIS_CONFIG_RX
+                    NEMESIS_CONFIG_RX,
+                    STATS_CARD_RX,
+                    CONFIGURE_IS_RX
                 ],
                 foreignKeepLineMatchers: [
                     (line, idx, _lines, st) => {

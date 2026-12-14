@@ -8,8 +8,8 @@
 //
 //                        Entity Cards (Ver.3_1_0)
 //
-//   Build Generation: 2026-12-14 07:08:38 UTC
-//   Git Commit:       7987710
+//   Build Generation: 2026-12-14 07:44:07 UTC
+//   Git Commit:       c1a413b
 //   Submodules:       AID-Getopt: 150c7a1
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2026-12-14 07:08:38 UTC
+- Build Generation: 2026-12-14 07:44:07 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -39,8 +39,8 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 */
 
 var EC_BUILD_VERSION = "3.1.0";
-var EC_BUILD_TIMESTAMP = "2026-12-14 07:08:38 UTC";
-var EC_BUILD_GIT_HASH = "7987710";
+var EC_BUILD_TIMESTAMP = "2026-12-14 07:44:07 UTC";
+var EC_BUILD_GIT_HASH = "c1a413b";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -10254,8 +10254,10 @@ function isolateLSIv2(code, log, text, stop) { const console = Object.freeze({lo
  */
 const HANDOVER_TITLE_RX = /^\s*Inner Self Hand-over:\s*(.+?)\s*$/i;
 const HANDOUT_TITLE_RX = /^\s*Inner Self Hand-out\s*$/i;
-const BONDS_CONFIG_RX = /^\s*(?:Inner Self\s*\/\s*)?Bonds Config\s*$/i;
+const BONDS_CONFIG_RX = /^\s*(?:(?:Inner Self\s*\/\s*)?Bonds\s+(?:Config|Diagnostics|record\s+data\b.*)|\u2665\s*Bond\b.*)$/i;
 const NEMESIS_CONFIG_RX = /^\s*(?:Configure\s+Nemesis|\u2694\s*Nemesis\b|\u2699\s*Nemesis\b)\s*$/i;
+const STATS_CARD_RX = /^\s*Stats(?:\s*:|\s+(?:Settings|Data|Diagnostics)\b)/i;
+const CONFIGURE_IS_RX = /^\s*Configure\s+Inner\s+Self\s*$/i;
 
 const KEEP_GENERIC_TAG_RX = /\{\s*(?:bond|bondscene)\s*:|\(\s*bond\s*=|\{\s*[A-Za-z][A-Za-z' -]{0,30}:\s*(?![\x60"'\u201C\u2018])[^{}\n]*\}|\{\s*none\s*\}/i;
 const NEMESIS_BEGIN_RX = /NEMESIS\s+RECORD\s+BEGIN|<<NEMESIS>>/i;
@@ -10298,7 +10300,9 @@ if (typeof registerECInteropAdapter === "function") {
                     HANDOVER_TITLE_RX,
                     HANDOUT_TITLE_RX,
                     BONDS_CONFIG_RX,
-                    NEMESIS_CONFIG_RX
+                    NEMESIS_CONFIG_RX,
+                    STATS_CARD_RX,
+                    CONFIGURE_IS_RX
                 ],
                 foreignKeepLineMatchers: [
                     (line, idx, _lines, st) => {
