@@ -41,7 +41,8 @@ async function main() {
                 "test_autocards_lifecycle.js",
                 "test_double_engine.js",
                 "test_cscp_entity_cards.js",
-                "test_card_content.js"
+                "test_card_content.js",
+                "test_interop_guard.js"
             ]
         },
         testbed: {

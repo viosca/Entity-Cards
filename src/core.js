@@ -74,6 +74,110 @@ if (typeof globalThis !== "undefined") {
     globalThis.loadCSCP = loadCSCP;
 }
 
+/**
+ * Generic Interop Port for Entity-Cards (Ports & Adapters boundary).
+ */
+var _ecInteropAdapters = (typeof globalThis !== "undefined" ? (globalThis._ecInteropAdapters ??= []) : []);
+function registerECInteropAdapter(adapter) {
+    if (!adapter || typeof adapter.id !== "string" || typeof adapter.collect !== "function") {
+        return false;
+    }
+    const idx = _ecInteropAdapters.findIndex(a => a.id === adapter.id);
+    if (idx !== -1) {
+        _ecInteropAdapters[idx] = adapter;
+    } else {
+        _ecInteropAdapters.push(adapter);
+    }
+    return true;
+}
+if (typeof globalThis !== "undefined") {
+    globalThis.registerECInteropAdapter = registerECInteropAdapter;
+}
+
+function collectECInterop(ctx = {}) {
+    const bundle = {
+        yieldTurn: false,
+        protectedCardTitleMatchers: [],
+        foreignKeepLineMatchers: []
+    };
+    for (const adapter of _ecInteropAdapters) {
+        let part = null;
+        try {
+            part = adapter.collect(ctx);
+        } catch (_) {
+            continue;
+        }
+        if (!part || typeof part !== "object") continue;
+        if (part.yieldTurn === true) bundle.yieldTurn = true;
+        if (Array.isArray(part.protectedCardTitleMatchers)) {
+            for (const rx of part.protectedCardTitleMatchers) {
+                if (rx && typeof rx.test === "function") bundle.protectedCardTitleMatchers.push(rx);
+            }
+        }
+        if (Array.isArray(part.foreignKeepLineMatchers)) {
+            for (const fn of part.foreignKeepLineMatchers) {
+                if (typeof fn === "function") bundle.foreignKeepLineMatchers.push(fn);
+            }
+        }
+    }
+    return bundle;
+}
+
+function isProtectedInteropCard(card, bundle) {
+    if (!card || typeof card !== "object" || typeof card.title !== "string") return false;
+    const b = bundle || collectECInterop({
+        phase: "scan",
+        turn: (typeof info !== "undefined" && Number.isInteger(info?.actionCount)) ? info.actionCount : -1,
+        storyCards: (typeof storyCards !== "undefined" && Array.isArray(storyCards)) ? storyCards : [],
+        cscp: (typeof globalThis !== "undefined" ? globalThis.AID_CSCP : null)
+    });
+    const title = card.title.trim();
+    return b.protectedCardTitleMatchers.some(rx => rx.test(title));
+}
+
+registerECInteropAdapter({
+    id: "cscp-interop",
+    collect(ctx = {}) {
+        const packet = ctx.cscp && typeof ctx.cscp.read === "function" ? ctx.cscp.read() : null;
+        if (!packet || typeof packet !== "object") return null;
+        const sources = [];
+        if (packet.modules && typeof packet.modules === "object") {
+            for (const [modName, mod] of Object.entries(packet.modules)) {
+                if (mod && mod.interop && typeof mod.interop === "object" && modName !== "entity-cards") {
+                    sources.push(mod.interop);
+                }
+            }
+        }
+        if (packet.slots && typeof packet.slots === "object") {
+            for (const [uid, slot] of Object.entries(packet.slots)) {
+                if (slot && slot.interop && typeof slot.interop === "object" && uid !== ctx.slotUid) {
+                    sources.push(slot.interop);
+                }
+            }
+        }
+        if (sources.length === 0) return null;
+        let yieldTurn = false;
+        const protectedCardTitleMatchers = [];
+        const foreignKeepLineMatchers = [];
+        for (const src of sources) {
+            if (Number.isInteger(src.turnHold) && src.turnHold === ctx.turn) {
+                yieldTurn = true;
+            }
+            if (Array.isArray(src.foreignPatterns)) {
+                for (const rawPat of src.foreignPatterns.slice(0, 16)) {
+                    if (typeof rawPat !== "string" || !rawPat || rawPat.length > 160) continue;
+                    try {
+                        const rx = new RegExp(rawPat, "i");
+                        protectedCardTitleMatchers.push(rx);
+                        foreignKeepLineMatchers.push(line => rx.test(String(line || "")));
+                    } catch (_) {}
+                }
+            }
+        }
+        return { yieldTurn, protectedCardTitleMatchers, foreignKeepLineMatchers };
+    }
+});
+
 function AutoCards(inHook, inText, inStop) {
     "use strict";
     if (AutoCards._isBypassed) {
@@ -4062,6 +4166,13 @@ description: {1 concise sentence narrative summary}
             let isGenerating = false;
             let isCompressing = false;
             let activeTaskPrompt = "";
+            const ecCtxInterop = collectECInterop({
+                phase: "context",
+                turn: (typeof info !== "undefined" && Number.isInteger(info?.actionCount)) ? info.actionCount : -1,
+                storyCards: (typeof storyCards !== "undefined" && Array.isArray(storyCards)) ? storyCards : [],
+                cscp,
+                slotUid
+            });
             if (isPendingGeneration()) {
                 if (cscp && typeof cscp.claimTask === "function") {
                     try { cscp.claimTask("card-generation", { slotUid, moduleName: "entity-cards", priority: 20 }); } catch (_) {}
@@ -4073,7 +4184,7 @@ description: {1 concise sentence narrative summary}
                 }
                 AC.generation.workpiece = AC.generation.pending.shift();
                 promptGeneration();
-            } else if (isPendingCompression()) {
+            } else if (isPendingCompression() && !ecCtxInterop.yieldTurn) {
                 if (cscp && typeof cscp.claimTask === "function") {
                     try { cscp.claimTask("card-compression", { slotUid, moduleName: "entity-cards", priority: 20 }); } catch (_) {}
                 }
@@ -4085,7 +4196,7 @@ description: {1 concise sentence narrative summary}
                 const isForeignTsk = Boolean(cscp && typeof cscp.isForeignTask === "function" && cscp.isForeignTask(slotUid, "entity-cards"));
                 const isOwnCmdTurn = Boolean(typeof state === "object" && state && state._aid_system_command);
                 const isForeignSlash = Boolean(typeof state === "object" && state && state._aid_foreign_slash);
-                const canStartSpontaneous = !STOP && !isOwnCmdTurn && !isForeignSlash && !isForeignCmd && !isForeignTsk
+                const canStartSpontaneous = !STOP && !isOwnCmdTurn && !isForeignSlash && !isForeignCmd && !isForeignTsk && !ecCtxInterop.yieldTurn
                     && (AC.config.cardCreationTrigger !== "manual")
                     && (!cscp || typeof cscp.claimTask !== "function"
                         || cscp.claimTask("card-generation", { slotUid, moduleName: "entity-cards", priority: 10 }).granted);
@@ -4409,18 +4520,42 @@ description: {1 concise sentence narrative summary}
                 logEvent("OUTPUT: Raw AI Output (TEXT): " + TEXT); //
             }
 
-            const output = 
+            const ecOutInterop = collectECInterop({
+                phase: "output",
+                turn: (typeof info !== "undefined" && Number.isInteger(info?.actionCount)) ? info.actionCount : -1,
+                storyCards: (typeof storyCards !== "undefined" && Array.isArray(storyCards)) ? storyCards : [],
+                cscp,
+                slotUid
+            });
+            const ecStashedLines = new Map();
+            let ecInputText = TEXT;
+            if (ecOutInterop.foreignKeepLineMatchers.length > 0 && typeof TEXT === "string") {
+                const keepState = Object.create(null);
+                const rawLines = TEXT.split("\n");
+                ecInputText = rawLines.map((line, idx) => {
+                    if (ecOutInterop.foreignKeepLineMatchers.some(fn => fn(line, idx, rawLines, keepState))) {
+                        const token = `ECKEEP${idx}TOKEN`;
+                        ecStashedLines.set(token, line);
+                        return token;
+                    }
+                    return line;
+                }).join("\n");
+            }
+            let output = 
                 Internal.normalizeWhitespaceIf(AC.config.normalizeWhitespaceStory,
                     Internal.trimDelimiterFragIf(AC.config.trimDelimiterFragStory,
                         Internal.trimPhraseFragIf(AC.config.trimPhraseFragStory,
                             Internal.prettifyEmDashesIf(AC.config.prettifyEmDashesStory,
                                 Internal.stripAsterisksIf(AC.config.stripAsterisksStory,        
-                                    TEXT
+                                    ecInputText
                                 )
                             )
                         )
                     )
                 );
+            if (ecStashedLines.size > 0 && typeof output === "string") {
+                output = output.split("\n").map(line => ecStashedLines.has(line.trim()) ? ecStashedLines.get(line.trim()) : line).join("\n");
+            }
 
             if (0 < AC.chronometer.postpone) {
                 // Do not capture or replace any outputs during this turn
@@ -6087,7 +6222,7 @@ description: {1 concise sentence narrative summary}
                     checkRemaining();
                     continue;
                 }
-                if ((card.type === SYS_CONFIG_TYPE) || (card.type === SYS_TASK_TYPE)) {
+                if ((card.type === SYS_CONFIG_TYPE) || (card.type === SYS_TASK_TYPE) || isProtectedInteropCard(card)) {
                     continue;
                 }
                 // An ideal auto-card's entry starts with "{title: Example of Greatness}" (example)
@@ -8551,10 +8686,16 @@ description: {1 concise sentence narrative summary}
             ? storyCards
             : (typeof root !== "undefined" && Array.isArray(root.storyCards) ? root.storyCards : []);
 
+        const rejectionInterop = collectECInterop({
+            phase: "scan",
+            turn: (typeof info !== "undefined" && Number.isInteger(info?.actionCount)) ? info.actionCount : -1,
+            storyCards: cards,
+            cscp: (typeof globalThis !== "undefined" ? globalThis.AID_CSCP : null)
+        });
         // 3a. Direct Story Card title match
         for (const c of cards) {
             if (!c || typeof c.title !== "string" || !c.title.trim()) continue;
-            if (c.type === SYS_CONFIG_TYPE || c.type === SYS_TASK_TYPE) continue;
+            if (c.type === SYS_CONFIG_TYPE || c.type === SYS_TASK_TYPE || isProtectedInteropCard(c, rejectionInterop)) continue;
             const cTitle = c.title.trim();
             const lowerCTitle = cTitle.toLowerCase();
             if (lowerCTitle === lowerCandidate || lowerCTitle === cleanCandidate) {
@@ -8568,7 +8709,7 @@ description: {1 concise sentence narrative summary}
         // 3b. Embedded Auto-Card title {title: ...} in entry or description
         for (const c of cards) {
             if (!c) continue;
-            if (c.type === SYS_CONFIG_TYPE || c.type === SYS_TASK_TYPE) continue;
+            if (c.type === SYS_CONFIG_TYPE || c.type === SYS_TASK_TYPE || isProtectedInteropCard(c, rejectionInterop)) continue;
             const entryText = typeof c.entry === "string" ? c.entry : "";
             const descText = typeof c.description === "string" ? c.description : "";
             const match = entryText.match(/{\s*title:\s*([^}]+)}/i) || descText.match(/{\s*title:\s*([^}]+)}/i);
@@ -8584,7 +8725,7 @@ description: {1 concise sentence narrative summary}
         // 3c. Story Card trigger keys match
         for (const c of cards) {
             if (!c || typeof c.keys !== "string" || !c.keys.trim()) continue;
-            if (c.type === SYS_CONFIG_TYPE || c.type === SYS_TASK_TYPE) continue;
+            if (c.type === SYS_CONFIG_TYPE || c.type === SYS_TASK_TYPE || isProtectedInteropCard(c, rejectionInterop)) continue;
             const keysList = c.keys.split(",").map(k => k.trim()).filter(Boolean);
             for (const key of keysList) {
                 const cleanKey = key.replace(/["\.\?!;\(\):\[\]—{}]/g, " ").trim().replace(/\s+/g, " ").toLowerCase();
