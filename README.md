@@ -239,7 +239,7 @@ modifier(text);
 
 ## Permission & License
 
-Entity Cards is open-source and free to use in your own scenarios or scripts. General-purpose usefulness, interoperability, and compatibility are top priorities. You have full permission to use, copy, or modify Entity Cards. Please be respectful of the fact that not everyone wants to use automated cards, and never harass creators about installing scripts. Please enjoy! ❤️
+Entity Cards is open-source and free to use in your own scenarios or scripts under the [MIT License](LICENSE). All source and built artifacts (`src/core.js`, `src/library.js`) are **purposefully kept unminified and unobfuscated** so anyone can read, inspect, copy, or reuse the code and ideas freely (in the same spirit as LewdLeah's releases). Please be respectful of the fact that not everyone wants to use automated cards, and never harass creators about installing scripts. Please enjoy! ❤️
 
 ---
 
@@ -254,4 +254,5 @@ Entity Cards is open-source and free to use in your own scenarios or scripts. Ge
 ### Entity Cards by Randy Viosca
 * **Random_Variable's AID Profile:** [play.aidungeon.com/profile/Random_Variable](https://play.aidungeon.com/profile/Random_Variable)
 * **Entity Cards Repo:** [github.com/viosca/Entity-Cards](https://github.com/viosca/Entity-Cards)
+* **Verified Test Results:** [TEST_RESULTS.md](TEST_RESULTS.md)
 * **Inner Entity Repo:** [github.com/viosca/Inner-Entity](https://github.com/viosca/Inner-Entity)
