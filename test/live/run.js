@@ -42,7 +42,8 @@ async function main() {
                 "test_double_engine.js",
                 "test_cscp_entity_cards.js",
                 "test_card_content.js",
-                "test_interop_guard.js"
+                "test_interop_guard.js",
+                "test_fd_redirection.js"
             ]
         },
         testbed: {
@@ -111,6 +112,15 @@ async function main() {
         await step("/ec -m classic -> /ec -m entity", async () => {
             await sendAndExpect(client, adv, "/ec -m classic", /classic/i);
             await sendAndExpect(client, adv, "/ec -m entity", /entity/i);
+        });
+
+        await step("FD redirection (/ec -v >-toast & /ec -s >llm)", async () => {
+            const toastAdv = await sendTurn(client, adv.id, adv.shortId, "/ec -v >-toast");
+            assert(/\/EC version ->/i.test(toastAdv.gameState?.message || ""), "Expected /EC version in gameState.message via >-toast");
+            const llmAdv = await sendTurn(client, adv.id, adv.shortId, "/ec -s >llm");
+            const last = (llmAdv.actionWindow || []).slice(-1)[0];
+            assert(last && last.type === "continue" && last.text.trim().length > 0 && !/\/EC scan ->/i.test(last.text),
+                "Expected clean AI prose continuation on /ec -s >llm");
         });
 
         console.log("\n  ✔ Entity-Cards pre-publish regression PASSED!");

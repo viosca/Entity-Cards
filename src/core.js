@@ -7337,9 +7337,13 @@ description: {1 concise sentence narrative summary}
             command = command.replace(/[\s\.\?!:;]+$/, "");
             cumulativeOffset += rawChunk.length;
             const cmdPrefix = (command.match(/^\/\s*(A|E)C/i)?.[1]?.toUpperCase() || (AC.config.operatingMode === "entity" ? "E" : "A")) + "C";
-            const [requestTitle, requestDetails, requestEntry] = (command
+            const rawCmdBody = command.replace(prefixPattern, "").trim();
+            const fdRedir = (typeof globalThis.AIDGetopt?.parseRedirections === "function")
+                ? globalThis.AIDGetopt.parseRedirections(rawCmdBody)
+                : { cleanArgs: rawCmdBody, redirects: { 0: "default", 1: "action", 2: "toast", 3: "llm" } };
+            const fd = fdRedir.redirects;
+            const [requestTitle, requestDetails, requestEntry] = (fdRedir.cleanArgs
                 .replace(/(?:{\s*)|(?:\s*})/g, "")
-                .replace(prefixPattern, "")
                 .replace(/(?:^\s*\/*\s*)|(?:\s*\/*\s*$)/g, "")
                 .split("/")
                 .map(requestArg => requestArg.trim())
@@ -7708,15 +7712,37 @@ description: {1 concise sentence narrative summary}
                     }
                 }
             }
+            const fdTurn = (typeof info === "object" && info && Number.isInteger(info.actionCount)) ? info.actionCount : -1;
+            const allowAiTurn = fd[1] === "llm" || fd[0] === "llm";
+            if (typeof state === "object" && state) {
+                state._aid_fd = {
+                    turn: fdTurn,
+                    ownerMod: "entity-cards",
+                    redirects: fd,
+                    allowAiTurn,
+                    toastQueue: fd[0] === "toast" ? [command] : [],
+                    llmQueue: [
+                        ...(fd[0] === "llm" ? [command] : []),
+                        ...(fd[1] === "llm" && isGetoptCommand && result.trim() ? [result.trim()] : [])
+                    ],
+                    flushed: { context: false, output: false }
+                };
+            }
+            const suppressInput = fd[0] === "null" || fd[0] === "toast" || fd[0] === "llm";
             if (isGetoptCommand) {
-                AC.signal.outputReplacement = result.trimEnd();
-                if (typeof state !== "undefined") {
-                    state._aid_system_command = true;
+                if (!allowAiTurn) {
+                    AC.signal.outputReplacement = result.trimEnd();
+                    if (typeof state !== "undefined") {
+                        state._aid_system_command = true;
+                    }
+                    if (cscp && typeof cscp.claimCommand === "function") {
+                        try { cscp.claimCommand("/ec", { slotUid, moduleName: "entity-cards" }); } catch (_) {}
+                    }
                 }
-                if (cscp && typeof cscp.claimCommand === "function") {
-                    try { cscp.claimCommand("/ec", { slotUid, moduleName: "entity-cards" }); } catch (_) {}
+                if (suppressInput) {
+                    return allowAiTurn ? "\u200B" : ("\u200B" + EC_INPUT_HANDSHAKE);
                 }
-                return input.includes(EC_INPUT_HANDSHAKE) ? input : (input + EC_INPUT_HANDSHAKE);
+                return allowAiTurn ? input : (input.includes(EC_INPUT_HANDSHAKE) ? input : (input + EC_INPUT_HANDSHAKE));
             }
             if (isCardGenCommand && AC.config.cleanPromptOnCardGen) {
                 if (isPendingGeneration() || isAwaitingGeneration() || isPendingCompression()) {
@@ -7730,7 +7756,13 @@ description: {1 concise sentence narrative summary}
                         AC.signal.outputReplacement = ">>> please select \"continue\" (0%) <<<";
                     }
                 }
+                return suppressInput ? "\u200B" : input;
+            }
+            if (fd[0] === "action") {
                 return input;
+            }
+            if (suppressInput) {
+                return "\u200B";
             }
             if (isPendingGeneration() || isAwaitingGeneration() || isPendingCompression()) {
                 if (cscp && typeof cscp.claimTask === "function") {
@@ -7821,11 +7853,29 @@ description: {1 concise sentence narrative summary}
                 CODOMAIN.initialize("\n");
             }
         } else if (AC.signal.outputReplacement !== "") {
-            const output = AC.signal.outputReplacement.trim();
-            if (output === "") {
-                CODOMAIN.initialize("\n");
+            const fdObj = (typeof state === "object" && state?._aid_fd?.ownerMod === "entity-cards" && !state._aid_fd.flushed?.output) ? state._aid_fd : null;
+            if (fdObj) {
+                fdObj.flushed.output = true;
+                if (Array.isArray(fdObj.toastQueue) && fdObj.toastQueue.length > 0) {
+                    aidEmitToast(fdObj.toastQueue);
+                }
+                const rawRep = AC.signal.outputReplacement.trim();
+                const routed = (typeof globalThis.AIDGetopt?.routeOutput === "function")
+                    ? globalThis.AIDGetopt.routeOutput({ stdout: rawRep }, fdObj.redirects, { state, info })
+                    : { actionText: rawRep };
+                if (fdObj.redirects[1] === "action") {
+                    const output = routed.actionText.trim();
+                    CODOMAIN.initialize(output === "" ? "\n" : (getPrecedingNewlines() + output + "\n\n"));
+                } else {
+                    CODOMAIN.initialize(typeof TEXT === "string" && TEXT.trim() ? TEXT : "\n");
+                }
             } else {
-                CODOMAIN.initialize(getPrecedingNewlines() + output + "\n\n");
+                const output = AC.signal.outputReplacement.trim();
+                if (output === "") {
+                    CODOMAIN.initialize("\n");
+                } else {
+                    CODOMAIN.initialize(getPrecedingNewlines() + output + "\n\n");
+                }
             }
         }
         if (templateCard) {
@@ -8035,16 +8085,11 @@ description: {1 concise sentence narrative summary}
     }
     // Implement state.message toasts without interfering with the operation of other possible scripts
     function postMessages() {
-        const preMessage = getStateMessage();
-        if ((preMessage === AC.message.previous) && (AC.message.pending.length !== 0)) {
-            // No other scripts are attempting to update state.message during this turn
-            // One or more pending Auto-Cards messages exist
+        if (AC.message.pending.length !== 0) {
             if (!AC.message.suppress) {
-                // Message suppression is off
                 const formatted = AC.message.pending.map(line => aidFormatToast("EC", "INFO", line));
                 aidEmitToast(formatted);
             }
-            // Clear the pending messages queue after posting or suppressing messages
             AC.message.pending = [];
         }
         AC.message.previous = getStateMessage();
@@ -8933,7 +8978,19 @@ description: {1 concise sentence narrative summary}
         });
     }
     // Prepare to export the codomain
-    const codomain = CODOMAIN.read();
+    let codomain = CODOMAIN.read();
+    if (HOOK === "context") {
+        const ecFdCtxTurn = (typeof info !== "undefined" && Number.isInteger(info?.actionCount)) ? info.actionCount : -1;
+        if (typeof state === "object" && state?._aid_fd && state._aid_fd.turn === ecFdCtxTurn && !state._aid_fd.flushed?.context && Array.isArray(state._aid_fd.llmQueue) && state._aid_fd.llmQueue.length > 0) {
+            state._aid_fd.flushed.context = true;
+            const injected = `\n<SYSTEM>\n[Command Output]\n${state._aid_fd.llmQueue.join("\n")}\n</SYSTEM>\n`;
+            if (Array.isArray(codomain)) {
+                codomain = [`${String(codomain[0] || "")}${injected}`, codomain[1]];
+            } else {
+                codomain = `${String(codomain || "")}${injected}`;
+            }
+        }
+    }
     const [stopPackaged, lastCall] = (function() {
         // Tbh I don't know why I even bothered going through the trouble of implementing "stop" within LSIv2
         switch(HOOK) {
