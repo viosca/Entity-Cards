@@ -8,9 +8,9 @@
 //
 //                        Entity Cards (Ver.3_1_0)
 //
-//   Build Generation: 2026-12-15 06:43:37 UTC
-//   Git Commit:       38cea7c
-//   Submodules:       AID-Getopt: ec6df78
+//   Build Generation: 2026-12-15 07:11:06 UTC
+//   Git Commit:       8e1d92a
+//   Submodules:       AID-Getopt: 453fe4d
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
 //   Paste this whole file as your ENTIRE "Library" tab. Replace what is there,
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2026-12-15 06:43:37 UTC
+- Build Generation: 2026-12-15 07:11:06 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -39,8 +39,8 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 */
 
 var EC_BUILD_VERSION = "3.1.0";
-var EC_BUILD_TIMESTAMP = "2026-12-15 06:43:37 UTC";
-var EC_BUILD_GIT_HASH = "38cea7c";
+var EC_BUILD_TIMESTAMP = "2026-12-15 07:11:06 UTC";
+var EC_BUILD_GIT_HASH = "8e1d92a";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -682,8 +682,8 @@ registerECInteropAdapter({
     "use strict";
 
     const VERSION = "1.2.0";
-    const GIT_HASH = "ee840e2";
-    const BUILD_TIME = "2026-12-15 06:39:48 UTC";
+    const GIT_HASH = "9d9d5c0";
+    const BUILD_TIME = "2026-12-15 07:10:42 UTC";
 
     /**
      * Unwraps player input across Say, Do, and Story modes in AI Dungeon.
@@ -819,6 +819,7 @@ registerECInteropAdapter({
 
     const REDIR_SINGLE_RX = /^([0-3])?>(&[0-3]|action|toast|llm|ai|ctx|err|out|null|none|\/dev\/null)$/i;
     const REDIR_BOTH_RX = /^&>(action|toast|llm|ai|ctx|null|none|\/dev\/null)$/i;
+    const REDIR_ECHO_RX = /^>([+-])(action|toast|llm|ai|ctx|err|out|null|none|\/dev\/null)$/i;
 
     function normalizeRedirDest(rawDest) {
         const d = String(rawDest || "").toLowerCase();
@@ -848,6 +849,16 @@ registerECInteropAdapter({
         const kept = [];
         for (const tok of tokens) {
             if (!tok.isQuoted) {
+                const mEcho = REDIR_ECHO_RX.exec(tok.text);
+                if (mEcho) {
+                    const dest = normalizeRedirDest(mEcho[2]);
+                    if (dest) {
+                        redirects[0] = mEcho[1] === "-" ? "null" : "action";
+                        redirects[1] = dest;
+                        applied.push({ raw: tok.text, src: 0, dest: redirects[0] }, { raw: tok.text, src: 1, dest });
+                        continue;
+                    }
+                }
                 const mBoth = REDIR_BOTH_RX.exec(tok.text);
                 if (mBoth) {
                     const dest = normalizeRedirDest(mBoth[1]);
@@ -930,6 +941,38 @@ registerECInteropAdapter({
             ctx.state._aid_fd.llmQueue.push(llmText);
         }
         return { actionText, toastText, llmText };
+    }
+
+    /**
+     * Lightweight printf formatter supporting %s, %d/%i, %f, %%, and \n, \t, \r, \\ escapes.
+     *
+     * @param {string} fmt
+     * @param {Array<*>} args
+     * @returns {string}
+     */
+    function formatPrintf(fmt, args = []) {
+        const unescaped = String(fmt ?? "")
+            .replace(/\\n/g, "\n")
+            .replace(/\\t/g, "\t")
+            .replace(/\\r/g, "\r")
+            .replace(/\\\\/g, "\\");
+        let idx = 0;
+        return unescaped.replace(/%(%|[-+0 ]?\d*(?:\.\d+)?[sdfi])/g, (m, spec) => {
+            if (spec === "%") return "%";
+            const arg = idx < args.length ? args[idx++] : "";
+            const type = spec.slice(-1);
+            if (type === "d" || type === "i") {
+                const n = parseInt(arg, 10);
+                return Number.isFinite(n) ? String(n) : "0";
+            }
+            if (type === "f") {
+                const n = parseFloat(arg);
+                if (!Number.isFinite(n)) return "0";
+                const precMatch = spec.match(/\.(\d+)f$/);
+                return precMatch ? n.toFixed(Number(precMatch[1])) : String(n);
+            }
+            return String(arg ?? "");
+        });
     }
 
     /**
@@ -1369,6 +1412,7 @@ registerECInteropAdapter({
         unwrapCommandInput,
         parseRedirections,
         routeOutput,
+        formatPrintf,
         // Layer 1: Core Option Parser (powered by ungetopt)
         tokenize,
         getopt,
