@@ -8,9 +8,9 @@
 //
 //                        Entity Cards (Ver.3_1_0)
 //
-//   Build Generation: 2026-12-14 07:44:07 UTC
-//   Git Commit:       c1a413b
-//   Submodules:       AID-Getopt: 150c7a1
+//   Build Generation: 2026-12-15 06:43:37 UTC
+//   Git Commit:       38cea7c
+//   Submodules:       AID-Getopt: ec6df78
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
 //   Paste this whole file as your ENTIRE "Library" tab. Replace what is there,
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2026-12-14 07:44:07 UTC
+- Build Generation: 2026-12-15 06:43:37 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -39,8 +39,8 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 */
 
 var EC_BUILD_VERSION = "3.1.0";
-var EC_BUILD_TIMESTAMP = "2026-12-14 07:44:07 UTC";
-var EC_BUILD_GIT_HASH = "c1a413b";
+var EC_BUILD_TIMESTAMP = "2026-12-15 06:43:37 UTC";
+var EC_BUILD_GIT_HASH = "38cea7c";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -682,8 +682,8 @@ registerECInteropAdapter({
     "use strict";
 
     const VERSION = "1.2.0";
-    const GIT_HASH = "dd078ec";
-    const BUILD_TIME = "2026-12-13 05:57:01 UTC";
+    const GIT_HASH = "ee840e2";
+    const BUILD_TIME = "2026-12-15 06:39:48 UTC";
 
     /**
      * Unwraps player input across Say, Do, and Story modes in AI Dungeon.
@@ -817,28 +817,155 @@ registerECInteropAdapter({
         return compiled;
     }
 
+    const REDIR_SINGLE_RX = /^([0-3])?>(&[0-3]|action|toast|llm|ai|ctx|err|out|null|none|\/dev\/null)$/i;
+    const REDIR_BOTH_RX = /^&>(action|toast|llm|ai|ctx|null|none|\/dev\/null)$/i;
+
+    function normalizeRedirDest(rawDest) {
+        const d = String(rawDest || "").toLowerCase();
+        if (d === "action" || d === "out") return "action";
+        if (d === "toast" || d === "err") return "toast";
+        if (d === "llm" || d === "ai" || d === "ctx") return "llm";
+        if (d === "null" || d === "none" || d === "/dev/null") return "null";
+        return null;
+    }
+
+    /**
+     * Parses unquoted Bash-style FD redirection tokens (`0>null`, `>toast`,
+     * `1>&2`, `2>&1`, `>&3`, `>llm`, `&>toast`, `2>null`, etc.) left-to-right.
+     * Quoted tokens are never treated as redirections.
+     *
+     * @param {string} rawInput Argument string (after command prefix)
+     * @returns {{ cleanArgs: string, redirects: Object, applied: Array, errors: Array<string> }}
+     */
+    function parseRedirections(rawInput) {
+        const redirects = { 0: "default", 1: "action", 2: "toast", 3: "llm" };
+        const applied = [];
+        const errors = [];
+        if (typeof rawInput !== "string" || !rawInput.includes(">")) {
+            return { cleanArgs: typeof rawInput === "string" ? rawInput : "", redirects, applied, errors };
+        }
+        const tokens = ungetopt.tokenize(rawInput, { mode: "relaxed" });
+        const kept = [];
+        for (const tok of tokens) {
+            if (!tok.isQuoted) {
+                const mBoth = REDIR_BOTH_RX.exec(tok.text);
+                if (mBoth) {
+                    const dest = normalizeRedirDest(mBoth[1]);
+                    if (dest) {
+                        redirects[1] = dest;
+                        redirects[2] = dest;
+                        applied.push({ raw: tok.text, src: "both", dest });
+                        continue;
+                    }
+                }
+                const mSingle = REDIR_SINGLE_RX.exec(tok.text);
+                if (mSingle) {
+                    const src = mSingle[1] !== undefined ? Number(mSingle[1]) : 1;
+                    const rhs = mSingle[2];
+                    let dest = null;
+                    if (rhs.startsWith("&")) {
+                        const targetFd = Number(rhs.slice(1));
+                        const cur = redirects[targetFd];
+                        dest = cur === "default" ? "action" : cur;
+                    } else {
+                        dest = normalizeRedirDest(rhs);
+                    }
+                    if (dest) {
+                        redirects[src] = dest;
+                        applied.push({ raw: tok.text, src, dest });
+                        continue;
+                    }
+                }
+            }
+            if (tok.isQuoted) {
+                const q = tok.text.includes('"') ? "'" : '"';
+                kept.push(`${q}${tok.text}${q}`);
+            } else {
+                kept.push(tok.text);
+            }
+        }
+        return { cleanArgs: kept.join(" "), redirects, applied, errors };
+    }
+
+    /**
+     * Routes command output streams (`stdout`, `stderr`, `llm`) according to
+     * an FD redirection map, appending to `state.message` without clobbering
+     * earlier slots' toasts on the same turn.
+     *
+     * @param {{ stdout?: string, stderr?: string, llm?: string }} streams
+     * @param {Object} [fd]
+     * @param {{ state?: Object, info?: Object, maxToastChars?: number }} [ctx]
+     * @returns {{ actionText: string, toastText: string, llmText: string }}
+     */
+    function routeOutput(streams = {}, fd = {}, ctx = {}) {
+        const r = {
+            1: fd[1] || "action",
+            2: fd[2] || "toast",
+            3: fd[3] || "llm"
+        };
+        const buckets = { action: [], toast: [], llm: [] };
+        const push = (dest, val) => {
+            if (typeof val !== "string" || !val.trim() || dest === "null") return;
+            if (buckets[dest]) buckets[dest].push(val.trim());
+        };
+        push(r[1], streams.stdout);
+        push(r[2], streams.stderr);
+        push(r[3], streams.llm);
+
+        const actionText = buckets.action.join("\n");
+        const toastText = buckets.toast.join("\n");
+        const llmText = buckets.llm.join("\n");
+
+        if (toastText && ctx && ctx.state && typeof ctx.state === "object") {
+            const st = ctx.state;
+            const turn = Number.isInteger(ctx.info?.actionCount) ? ctx.info.actionCount : -1;
+            const maxChars = Number.isInteger(ctx.maxToastChars) ? ctx.maxToastChars : 1000;
+            const sameTurn = st._aid_toast_turn === turn && typeof st.message === "string" && st.message.trim() !== "";
+            const combined = sameTurn ? `${st.message.trimEnd()}\n${toastText}` : toastText;
+            st.message = combined.length > maxChars ? `${combined.slice(0, Math.max(0, maxChars - 3))}...` : combined;
+            st._aid_toast_turn = turn;
+            st._aid_toast_last = st.message;
+        }
+        if (llmText && ctx && ctx.state && ctx.state._aid_fd && Array.isArray(ctx.state._aid_fd.llmQueue)) {
+            ctx.state._aid_fd.llmQueue.push(llmText);
+        }
+        return { actionText, toastText, llmText };
+    }
+
     /**
      * Layer 1: Core Option Parser (delegated to `ungetopt`)
      *
      * @param {string|Array} input String or pre-tokenized array
      * @param {Object} spec Options specification object
-     * @param {Object} [options] Parsing options ({ mode?: "aid" | "posix", unknownFlags?: "error" | "operand" })
-     * @returns {{ flags: Object, operands: Array<string>, target: string, errors: Array<string>, output: string, present: Array<string>, hasFlag: Function, isPresent: Function }}
+     * @param {Object} [options] Parsing options ({ mode?: "aid" | "posix", unknownFlags?: "error" | "operand", redirections?: boolean })
+     * @returns {{ flags: Object, operands: Array<string>, target: string, errors: Array<string>, output: string, present: Array<string>, hasFlag: Function, isPresent: Function, fd?: Object, cleanArgs?: string }}
      */
     function getopt(input, spec = {}, options = {}) {
         const isPosix = Boolean(options && options.mode === "posix");
         const adapted = adaptSpecForAid(spec);
 
+        let effectiveInput = input;
+        let redirInfo = null;
+        if (!isPosix && options && options.redirections === true && typeof input === "string") {
+            redirInfo = parseRedirections(unwrapCommandInput(input));
+            effectiveInput = redirInfo.cleanArgs;
+        }
+
         if (isPosix) {
-            return ungetopt.posix(input, adapted, {
+            return ungetopt.posix(effectiveInput, adapted, {
                 unknownFlags: options.unknownFlags
             });
         }
 
-        return ungetopt.relaxed(input, adapted, {
+        const res = ungetopt.relaxed(effectiveInput, adapted, {
             unknownFlags: options.unknownFlags || "operand",
             preprocess: unwrapCommandInput
         });
+        if (redirInfo) {
+            res.fd = redirInfo.redirects;
+            res.cleanArgs = redirInfo.cleanArgs;
+        }
+        return res;
     }
 
     /**
@@ -916,8 +1043,11 @@ registerECInteropAdapter({
 
             const cmdDef = this.commands.get(cmdName);
 
+            // Strip shell FD redirections before option parsing
+            const redir = parseRedirections(restArgs);
+
             // Reuse Layer 1 (getopt) to parse arguments for this specific command!
-            const parsed = getopt(restArgs, cmdDef.options || {});
+            const parsed = getopt(redir.cleanArgs, cmdDef.options || {});
 
             let output = parsed.output || "";
             if (typeof cmdDef.action === "function") {
@@ -934,7 +1064,9 @@ registerECInteropAdapter({
                 operands: parsed.operands,
                 target: parsed.target,
                 output,
-                errors: parsed.errors
+                errors: parsed.errors,
+                fd: redir.redirects,
+                cleanArgs: redir.cleanArgs
             };
         }
 
@@ -1235,6 +1367,8 @@ registerECInteropAdapter({
         diag: getDiag,
         loadCSCP,
         unwrapCommandInput,
+        parseRedirections,
+        routeOutput,
         // Layer 1: Core Option Parser (powered by ungetopt)
         tokenize,
         getopt,
@@ -8442,9 +8576,13 @@ description: {1 concise sentence narrative summary}
             command = command.replace(/[\s\.\?!:;]+$/, "");
             cumulativeOffset += rawChunk.length;
             const cmdPrefix = (command.match(/^\/\s*(A|E)C/i)?.[1]?.toUpperCase() || (AC.config.operatingMode === "entity" ? "E" : "A")) + "C";
-            const [requestTitle, requestDetails, requestEntry] = (command
+            const rawCmdBody = command.replace(prefixPattern, "").trim();
+            const fdRedir = (typeof globalThis.AIDGetopt?.parseRedirections === "function")
+                ? globalThis.AIDGetopt.parseRedirections(rawCmdBody)
+                : { cleanArgs: rawCmdBody, redirects: { 0: "default", 1: "action", 2: "toast", 3: "llm" } };
+            const fd = fdRedir.redirects;
+            const [requestTitle, requestDetails, requestEntry] = (fdRedir.cleanArgs
                 .replace(/(?:{\s*)|(?:\s*})/g, "")
-                .replace(prefixPattern, "")
                 .replace(/(?:^\s*\/*\s*)|(?:\s*\/*\s*$)/g, "")
                 .split("/")
                 .map(requestArg => requestArg.trim())
@@ -8813,15 +8951,37 @@ description: {1 concise sentence narrative summary}
                     }
                 }
             }
+            const fdTurn = (typeof info === "object" && info && Number.isInteger(info.actionCount)) ? info.actionCount : -1;
+            const allowAiTurn = fd[1] === "llm" || fd[0] === "llm";
+            if (typeof state === "object" && state) {
+                state._aid_fd = {
+                    turn: fdTurn,
+                    ownerMod: "entity-cards",
+                    redirects: fd,
+                    allowAiTurn,
+                    toastQueue: fd[0] === "toast" ? [command] : [],
+                    llmQueue: [
+                        ...(fd[0] === "llm" ? [command] : []),
+                        ...(fd[1] === "llm" && isGetoptCommand && result.trim() ? [result.trim()] : [])
+                    ],
+                    flushed: { context: false, output: false }
+                };
+            }
+            const suppressInput = fd[0] === "null" || fd[0] === "toast" || fd[0] === "llm";
             if (isGetoptCommand) {
-                AC.signal.outputReplacement = result.trimEnd();
-                if (typeof state !== "undefined") {
-                    state._aid_system_command = true;
+                if (!allowAiTurn) {
+                    AC.signal.outputReplacement = result.trimEnd();
+                    if (typeof state !== "undefined") {
+                        state._aid_system_command = true;
+                    }
+                    if (cscp && typeof cscp.claimCommand === "function") {
+                        try { cscp.claimCommand("/ec", { slotUid, moduleName: "entity-cards" }); } catch (_) {}
+                    }
                 }
-                if (cscp && typeof cscp.claimCommand === "function") {
-                    try { cscp.claimCommand("/ec", { slotUid, moduleName: "entity-cards" }); } catch (_) {}
+                if (suppressInput) {
+                    return allowAiTurn ? "\u200B" : ("\u200B" + EC_INPUT_HANDSHAKE);
                 }
-                return input.includes(EC_INPUT_HANDSHAKE) ? input : (input + EC_INPUT_HANDSHAKE);
+                return allowAiTurn ? input : (input.includes(EC_INPUT_HANDSHAKE) ? input : (input + EC_INPUT_HANDSHAKE));
             }
             if (isCardGenCommand && AC.config.cleanPromptOnCardGen) {
                 if (isPendingGeneration() || isAwaitingGeneration() || isPendingCompression()) {
@@ -8835,7 +8995,13 @@ description: {1 concise sentence narrative summary}
                         AC.signal.outputReplacement = ">>> please select \"continue\" (0%) <<<";
                     }
                 }
+                return suppressInput ? "\u200B" : input;
+            }
+            if (fd[0] === "action") {
                 return input;
+            }
+            if (suppressInput) {
+                return "\u200B";
             }
             if (isPendingGeneration() || isAwaitingGeneration() || isPendingCompression()) {
                 if (cscp && typeof cscp.claimTask === "function") {
@@ -8926,11 +9092,29 @@ description: {1 concise sentence narrative summary}
                 CODOMAIN.initialize("\n");
             }
         } else if (AC.signal.outputReplacement !== "") {
-            const output = AC.signal.outputReplacement.trim();
-            if (output === "") {
-                CODOMAIN.initialize("\n");
+            const fdObj = (typeof state === "object" && state?._aid_fd?.ownerMod === "entity-cards" && !state._aid_fd.flushed?.output) ? state._aid_fd : null;
+            if (fdObj) {
+                fdObj.flushed.output = true;
+                if (Array.isArray(fdObj.toastQueue) && fdObj.toastQueue.length > 0) {
+                    aidEmitToast(fdObj.toastQueue);
+                }
+                const rawRep = AC.signal.outputReplacement.trim();
+                const routed = (typeof globalThis.AIDGetopt?.routeOutput === "function")
+                    ? globalThis.AIDGetopt.routeOutput({ stdout: rawRep }, fdObj.redirects, { state, info })
+                    : { actionText: rawRep };
+                if (fdObj.redirects[1] === "action") {
+                    const output = routed.actionText.trim();
+                    CODOMAIN.initialize(output === "" ? "\n" : (getPrecedingNewlines() + output + "\n\n"));
+                } else {
+                    CODOMAIN.initialize(typeof TEXT === "string" && TEXT.trim() ? TEXT : "\n");
+                }
             } else {
-                CODOMAIN.initialize(getPrecedingNewlines() + output + "\n\n");
+                const output = AC.signal.outputReplacement.trim();
+                if (output === "") {
+                    CODOMAIN.initialize("\n");
+                } else {
+                    CODOMAIN.initialize(getPrecedingNewlines() + output + "\n\n");
+                }
             }
         }
         if (templateCard) {
@@ -9140,16 +9324,11 @@ description: {1 concise sentence narrative summary}
     }
     // Implement state.message toasts without interfering with the operation of other possible scripts
     function postMessages() {
-        const preMessage = getStateMessage();
-        if ((preMessage === AC.message.previous) && (AC.message.pending.length !== 0)) {
-            // No other scripts are attempting to update state.message during this turn
-            // One or more pending Auto-Cards messages exist
+        if (AC.message.pending.length !== 0) {
             if (!AC.message.suppress) {
-                // Message suppression is off
                 const formatted = AC.message.pending.map(line => aidFormatToast("EC", "INFO", line));
                 aidEmitToast(formatted);
             }
-            // Clear the pending messages queue after posting or suppressing messages
             AC.message.pending = [];
         }
         AC.message.previous = getStateMessage();
@@ -10038,7 +10217,19 @@ description: {1 concise sentence narrative summary}
         });
     }
     // Prepare to export the codomain
-    const codomain = CODOMAIN.read();
+    let codomain = CODOMAIN.read();
+    if (HOOK === "context") {
+        const ecFdCtxTurn = (typeof info !== "undefined" && Number.isInteger(info?.actionCount)) ? info.actionCount : -1;
+        if (typeof state === "object" && state?._aid_fd && state._aid_fd.turn === ecFdCtxTurn && !state._aid_fd.flushed?.context && Array.isArray(state._aid_fd.llmQueue) && state._aid_fd.llmQueue.length > 0) {
+            state._aid_fd.flushed.context = true;
+            const injected = `\n<SYSTEM>\n[Command Output]\n${state._aid_fd.llmQueue.join("\n")}\n</SYSTEM>\n`;
+            if (Array.isArray(codomain)) {
+                codomain = [`${String(codomain[0] || "")}${injected}`, codomain[1]];
+            } else {
+                codomain = `${String(codomain || "")}${injected}`;
+            }
+        }
+    }
     const [stopPackaged, lastCall] = (function() {
         // Tbh I don't know why I even bothered going through the trouble of implementing "stop" within LSIv2
         switch(HOOK) {
