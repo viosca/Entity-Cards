@@ -42,7 +42,8 @@ async function main() {
                 "test_double_engine.js",
                 "test_cscp_entity_cards.js",
                 "test_card_content.js",
-                "test_interop_guard.js"
+                "test_interop_guard.js",
+                "test_fd_redirection.js"
             ]
         },
         testbed: {
