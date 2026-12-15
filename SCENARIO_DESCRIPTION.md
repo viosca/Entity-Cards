@@ -44,7 +44,7 @@ You can switch between **Entity Cards** mode (structured YAML) and **Classic Aut
   * **`"Entity Cards [OFF|ON]"` (`SysConfig`):** Persistent companion card for presets, `Status: Active/Inactive`, and live editable template blocks (auto-respawns from saved state if deleted mid-adventure).
   * **`"Auto-Cards Task — do not edit"` (`SysTask`):** Transient task card kept out of lore tabs.
 * **Manual Trigger Mode (`--manual`, `/ec --scan`, `/ec --next`):** Run passive candidate scanning and memory updates without automatic mid-story card generation, inspect ranked candidates anytime with `/ec --scan`, and generate the top pick on demand with `/ec --next`.
-* **Self-Contained Parser:** `aid-getopt` (`v1.2.0`) is bundled directly inside `src/library.js` — no separate `AID-Getopt` slot is required in Script Manager.
+* **Self-Contained Parser:** `aid-getopt` (`v1.2.1`) is bundled directly inside `src/library.js` — no separate `AID-Getopt` slot is required in Script Manager.
 * **Single-Branch Token Optimization:** Explicit entity commands isolate only the matching schema branch, cutting prompt tokens by ~75–80% and preventing the AI from confusing people with locations.
 * **Dialogue & Flame Menu Robustness:** Commands work seamlessly in Do or Story mode, or spoken naturally in Say mode dialogue (e.g. `> You say, "/ec -p Molly."` or 3rd-person flame text like `Joe says, "/ec -loc Citadel!"`). Punctuation and quotes are stripped automatically.
 * **Resilient Parsing & Fence Stripping:** Automatically strips markdown code fences (```yaml, ```, '''yaml) and cleans up em-dash bullets for pristine story cards.

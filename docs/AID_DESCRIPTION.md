@@ -1,8 +1,8 @@
 ---
 title: "Entity Cards (NER)"
-short_description: "Automated Named Entity Recognition (NER), MBTI character profiles, structured YAML lore, SysConfig/SysTask isolation, manual --scan/--next mode, and CSCP v1.2 coordination (v3.0.0)"
+short_description: "Automated Named Entity Recognition (NER), MBTI character profiles, structured YAML lore, SysConfig/SysTask isolation, manual --scan/--next mode, EC::<OP> toasts, shell FD redirections, and CSCP v1.2 InteropPort (v3.1.0)"
 tags: ["utility", "script", "lore", "ner", "mbti", "cards", "autocards"]
-version: "3.0.0-EC"
+version: "3.1.0-EC"
 ---
 
 # Entity Cards 📇
@@ -44,8 +44,8 @@ Entity Cards automatically detects plot-significant people, places, factions, re
 ---
 
 ### Recommended Slot Setup (Pure Modular)
-* **Solo (Lore & Cards only):** Add **Entity Cards (`v3.0.0`)** by itself — runs 100% standalone with `aid-getopt` `v1.2.0` bundled directly inside.
-* **Multi-Script Stack (with Inner Entity or other CSCP scripts):** Place **AID-Modules (`v1.2.0`)** in **Slot 1**, and place **Entity Cards (`v3.0.0`)** and **Inner Entity (Minds `v3.0.0`)** in **Slots 2 & 3** (in either order). **No separate `AID-Getopt` slot is needed.**
+* **Solo (Lore & Cards only):** Add **Entity Cards (`v3.1.0`)** by itself — runs 100% standalone with `aid-getopt` `v1.2.1` bundled directly inside.
+* **Multi-Script Stack (with Inner Entity or other CSCP scripts):** Place **AID-Modules (`v1.2.1`)** in **Slot 1**, and place **Entity Cards (`v3.1.0`)** and **Inner Entity (Minds `v3.2.0`)** in **Slots 2 & 3** (in either order). **No separate `AID-Getopt` slot is needed.**
 
 ---
 
