@@ -101,7 +101,8 @@ v3.1.0 — Shell FD Redirections, Generic CSCP InteropPort & EC::<OP> Toasts
 • **Generic CSCP `InteropPort`:** Decoupled `HandoverGuard` + `cscp-interop` coordination for `turnHold` and `foreignPatterns` with 3rd-party modules (`NEMESIS`, `STATS`, etc.).
 • **Structured `EC::<OP>` Toasts:** Shared `state._aid_toast_turn` toast emission for clean multi-script notifications and QoL Tool filtering.
 
-🔗 **GitHub:** https://github.com/viosca/Entity-Cards
+🔗 **AI Dungeon:** <https://play.aidungeon.com/scenario/05_w3s9zrrvt>
+🔗 **GitHub:** <https://github.com/viosca/Entity-Cards>
 ```
 
 ---
