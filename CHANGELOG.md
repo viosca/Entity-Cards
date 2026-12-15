@@ -2,6 +2,11 @@
 
 All notable changes to **Entity-Cards** are documented in this file.
 
+## [Unreleased]
+### Added
+- **Shell FD Redirections:** Synced `aid-getopt` (`453fe4d`) and wired FD redirections (`0>null`, `>toast`, `>llm`, `>-toast`, `>+action`, `2>null`) on `/ec` and `/ac` (`751f369`).
+- **Generic CSCP Interop Port:** Added `InteropPort` (`HandoverGuard` + `cscp-interop`) for `turnHold` and `foreignPatterns` coordination with 3rd-party modules (`38cea7c`).
+
 ## [3.1.0] — 2026-12-13
 ### Added
 - **Structured Toast Protocol (`EC::<OP>`):** Added `aidFormatToast` / `aidEmitToast` helpers using shared `state._aid_toast_turn` and short 4-char tags (`ERR`, `PROG`, `COMP`, `GEN`, `INFO`) for QoL Tool filtering (`bbf7b71`, `d134ad3`).

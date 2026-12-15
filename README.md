@@ -75,7 +75,7 @@ You can use either `/ec` or `/ac` in the AI Dungeon action input bar:
 | `/ec -v, --version` | Displays active script build version, git commit hash, and build timestamp |
 | `/ec -h, --help` | Displays command help listing and type flag shorthands |
 
-*(Classic `/ac` commands remain 100% compatible and functional. Because all options use standard POSIX `-` and `--` flags, character names like `"Info"`, `"Mode"`, `"Preset"`, or `"Help"` never collide with command flags. Any token enclosed in quotes is strictly protected as a title.)*
+*(Classic `/ac` commands remain 100% compatible and functional. Because all options use standard POSIX `-` and `--` flags, character names like `"Info"`, `"Mode"`, `"Preset"`, or `"Help"` never collide with command flags. Any token enclosed in quotes is strictly protected as a title. All `/ec` and `/ac` commands also support shell FD redirections such as `0>null`, `>toast`, `>llm`, `>-toast`, and `>+action`.)*
 
 ### Explicit Entity Type Flags (`-<type>`)
 
