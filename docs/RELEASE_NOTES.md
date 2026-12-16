@@ -105,6 +105,17 @@ v3.1.0 — Shell FD Redirections, Generic CSCP InteropPort & EC::<OP> Toasts
 🔗 **GitHub:** <https://github.com/viosca/Entity-Cards>
 ```
 
+### Follow-Up Note: Optimized Context (OC) Compatibility
+```markdown
+📇 **Quick Note on Entity Cards & Optimized Context (OC):**
+**Entity Cards** has been **Optimized Context / prompt-cache friendly since `v3.0.0`**!
+• Card generation prompts run through an isolated `SysTask` card (`type: "SysTask"`) that clears itself when idle, leaving `AI Instructions` and `Plot Essentials` untouched on normal turns so your prefix KV cache stays intact.
+• Pair with **Inner Entity (`v3.2.0`)** + **AID-Modules (`v1.2.1`)** for full OC-friendly lore + NPC minds.
+
+🔗 **AI Dungeon:** <https://play.aidungeon.com/scenario/05_w3s9zrrvt>
+🔗 **GitHub:** <https://github.com/viosca/Entity-Cards>
+```
+
 ---
 
 ## 5. Reddit Post
