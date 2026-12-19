@@ -181,6 +181,76 @@ function bootEC(storyCards = [], opts = {}) {
     console.log("   ✔ 3. EC yields spontaneous card generation on Hand-over holdTurn & CSCP interop.turnHold");
 }
 
+// ----------------------------------------------------------------------------
+// 4. Generic Yapper Interface (Bonds v2 Settings/Task/Bond: & Peer Task)
+// ----------------------------------------------------------------------------
+{
+    const cards = [
+        { title: "Bonds Settings", keys: "bonds_settings_do_not_edit", type: "Bonds", entry: "Auto-create bond cards: true", description: "" },
+        { title: "Bond: Elena", keys: "elena", type: "Bonds", entry: "> Name: Elena", description: "" },
+        { title: "Bonds Task (do not edit)", keys: "{bonds:task},the,a", type: "Bonds", entry: "BONDS SCENE RULING: Assess Elena", description: "" },
+        { title: "Peer Settings", keys: "peer_settings", type: "Peer", entry: "Active: true", description: "" }
+    ];
+    const { sandbox, state } = bootEC(cards, {
+        actionCount: 11,
+        history: [
+            { text: "Bonds Settings noted Elena at the Silver Citadel.", type: "story" },
+            { text: "Peer Settings updated for Archon Valerius.", type: "story" },
+            { text: "Archon Valerius and Elena entered the Silver Citadel.", type: "story" }
+        ]
+    });
+    sandbox.AutoCards("context", "Elena entered the hall.", false);
+    if (state.AutoCards) {
+        state.AutoCards.generation.cooldown = 0;
+        if (!state.AutoCards.database.titles.candidates.length) {
+            state.AutoCards.database.titles.candidates.push(["Archon Valerius", 1]);
+        }
+    }
+    const [ctxYield] = sandbox.AutoCards("context", "Archon Valerius entered the hall.", false);
+    assert(!ctxYield.includes("ENTITY_BEGIN"), "Active Bonds Task (do not edit) must pause spontaneous EC card generation");
+    assert(!state.AutoCards.generation.workpiece?.title, "No EC workpiece should start while Bonds Task is active");
+
+    // Idle standby task ([continue-standby]) must NOT yield in handover-guard
+    const guard = sandbox._ecInteropAdapters.find(a => a.id === "handover-guard");
+    assert(guard, "handover-guard adapter must be registered");
+    assert.strictEqual(
+        guard.collect({ storyCards: cards, turn: 11 }).yieldTurn,
+        true,
+        "handover-guard must yield when Bonds Task (do not edit) is active"
+    );
+    const taskCard = cards.find(c => c.title === "Bonds Task (do not edit)");
+    assert(taskCard, "Bonds Task (do not edit) must still be in storyCards");
+    taskCard.description = "[continue-standby]";
+    const standbyCollected = guard.collect({ storyCards: cards, turn: 11 });
+    assert.strictEqual(
+        standbyCollected.yieldTurn,
+        false,
+        "handover-guard must NOT yield when sibling task has [continue-standby]"
+    );
+    assert.strictEqual(
+        guard.collect({
+            storyCards: [{ title: "The Guild Task", keys: "guild", type: "quest", entry: "Deliver the sealed parcel before midnight.", description: "" }],
+            turn: 11
+        }).yieldTurn,
+        false,
+        "Normal user lore/quest card ending in 'Task' must NOT trigger yieldTurn"
+    );
+
+    // Protected titles must match Bonds v2 + Neme.sys v2 + Stats/Mundus/Return by Death + generic yapper-interface titles
+    for (const protectedTitle of [
+        "Bonds Settings", "Bond: Elena", "Bonds Task (do not edit)",
+        "Neme.sys Settings", "Neme.sys Task (do not edit)", "Nemesis: Malakor", "Nemesis Roster",
+        "Stats: Karma and Renown", "Mundus: World", "Return by Death", "Current Loop",
+        "Peer Settings", "Peer Task (do not edit)"
+    ]) {
+        assert(
+            standbyCollected.protectedCardTitleMatchers.some(rx => rx.test(protectedTitle)),
+            `Protected card '${protectedTitle}' must match protectedCardTitleMatchers`
+        );
+    }
+    console.log("   ✔ 4. Generic yapper-interface (Bonds v2 + Peer Settings/Task) protection & yield verified");
+}
+
 console.log("\n==================================================================");
 console.log("  🎉 ALL ENTITY-CARDS INTEROP GUARD TESTS PASSED (100%)");
 console.log("==================================================================");

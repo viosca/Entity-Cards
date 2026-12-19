@@ -8,8 +8,8 @@
 //
 //                        Entity Cards (Ver.3_1_0)
 //
-//   Build Generation: 2026-12-15 17:41:10 UTC
-//   Git Commit:       ffd1ed5
+//   Build Generation: 2026-12-19 05:50:30 UTC
+//   Git Commit:       4027b54
 //   Submodules:       AID-Getopt: 14635c6
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2026-12-15 17:41:10 UTC
+- Build Generation: 2026-12-19 05:50:30 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -39,8 +39,8 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 */
 
 var EC_BUILD_VERSION = "3.1.0";
-var EC_BUILD_TIMESTAMP = "2026-12-15 17:41:10 UTC";
-var EC_BUILD_GIT_HASH = "ffd1ed5";
+var EC_BUILD_TIMESTAMP = "2026-12-19 05:50:30 UTC";
+var EC_BUILD_GIT_HASH = "4027b54";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -10489,10 +10489,15 @@ function isolateLSIv2(code, log, text, stop) { const console = Object.freeze({lo
  */
 const HANDOVER_TITLE_RX = /^\s*Inner Self Hand-over:\s*(.+?)\s*$/i;
 const HANDOUT_TITLE_RX = /^\s*Inner Self Hand-out\s*$/i;
-const BONDS_CONFIG_RX = /^\s*(?:(?:Inner Self\s*\/\s*)?Bonds\s+(?:Config|Diagnostics|record\s+data\b.*)|\u2665\s*Bond\b.*)$/i;
-const NEMESIS_CONFIG_RX = /^\s*(?:Configure\s+Nemesis|\u2694\s*Nemesis\b|\u2699\s*Nemesis\b)\s*$/i;
-const STATS_CARD_RX = /^\s*Stats(?:\s*:|\s+(?:Settings|Data|Diagnostics)\b)/i;
+const BONDS_CONFIG_RX = /^\s*(?:(?:Inner Self\s*\/\s*)?Bonds\s+(?:Config|Settings|Diagnostics|Task(?:\s*\(do not edit\))?|record\s+data\b.*)|(?:\u2665\s*)?Bond\s*[-:]+\s*.+)$/i;
+const NEMESIS_CONFIG_RX = /^\s*(?:Configure\s+Nemesis|\u2694\s*Nemesis\b|\u2699\s*Nemesis\b|Neme\.?sys\b.*|Nemesis\s*(?::\s*.+|Roster|Facts|Settings|Diagnostics|Task.*))\s*$/i;
+const STATS_CARD_RX = /^\s*Stats(?:\s*:|\s+(?:Settings|Data|Diagnostics|Task)\b)/i;
+const YAPPER_ECOSYSTEM_CARD_RX = /^\s*(?:Mundus|Animus|Domain|Secrets|Deadlines)\s*(?::\s*.+|\s+(?:Settings|Diagnostics|Task.*))|Return\s+by\s+Death|Time\s+Loop|Current\s+Loop\s*$/i;
 const CONFIGURE_IS_RX = /^\s*Configure\s+Inner\s+Self\s*$/i;
+const GENERIC_SYS_TITLE_RX = /^\s*(?:Configure\s+.+|.+\s+(?:Settings|Diagnostics|record\s+data)|.+\s+Task(?:\s*[—–-]*\s*\(do not edit\)|\s+—\s+do\s+not\s+edit))\s*$/i;
+const FOREIGN_TASK_TITLE_RX = /\bTask(?:\s*[—–-]*\s*\(do not edit\)|\s+—\s+do\s+not\s+edit)\s*$|^(?:Bonds|Neme\.?sys|Stats|Mundus|Animus)\s+Task\b/i;
+const FOREIGN_TASK_KEYS_RX = /\{[a-z0-9_-]+:task\}|[a-z0-9_-]+-task\b/i;
+const EC_OWN_TASK_RX = /auto-?cards[-\s]*task/i;
 
 const KEEP_GENERIC_TAG_RX = /\{\s*(?:bond|bondscene)\s*:|\(\s*bond\s*=|\{\s*[A-Za-z][A-Za-z' -]{0,30}:\s*(?![\x60"'\u201C\u2018])[^{}\n]*\}|\{\s*none\s*\}/i;
 const NEMESIS_BEGIN_RX = /NEMESIS\s+RECORD\s+BEGIN|<<NEMESIS>>/i;
@@ -10522,9 +10527,26 @@ if (typeof registerECInteropAdapter === "function") {
 
             for (const c of cards) {
                 if (!c || typeof c !== "object") continue;
-                if (!HANDOVER_TITLE_RX.test(String(c.title || ""))) continue;
-                const o = parseHandoverJson(c.description);
-                if (o && Number.isInteger(o.v) && o.v >= 1 && Number.isInteger(o.holdTurn) && o.holdTurn === now) {
+                const title = String(c.title || "");
+                const keys = String(c.keys || "");
+                if (HANDOVER_TITLE_RX.test(title)) {
+                    const o = parseHandoverJson(c.description);
+                    if (o && Number.isInteger(o.v) && o.v >= 1 && Number.isInteger(o.holdTurn) && o.holdTurn === now) {
+                        yieldTurn = true;
+                    }
+                    continue;
+                }
+                const isOwnTask = EC_OWN_TASK_RX.test(title) || EC_OWN_TASK_RX.test(keys);
+                const isForeignTask = !isOwnTask && (
+                    c.type === "SysTask" ||
+                    FOREIGN_TASK_TITLE_RX.test(title) ||
+                    FOREIGN_TASK_KEYS_RX.test(keys)
+                );
+                if (
+                    isForeignTask &&
+                    String(c.entry || "").trim().length >= 12 &&
+                    !String(c.description || "").includes("[continue-standby]")
+                ) {
                     yieldTurn = true;
                 }
             }
@@ -10537,7 +10559,9 @@ if (typeof registerECInteropAdapter === "function") {
                     BONDS_CONFIG_RX,
                     NEMESIS_CONFIG_RX,
                     STATS_CARD_RX,
-                    CONFIGURE_IS_RX
+                    YAPPER_ECOSYSTEM_CARD_RX,
+                    CONFIGURE_IS_RX,
+                    GENERIC_SYS_TITLE_RX
                 ],
                 foreignKeepLineMatchers: [
                     (line, idx, _lines, st) => {

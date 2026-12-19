@@ -1,11 +1,11 @@
 # Entity-Cards (EC) — Test Results
 
 - **Status:** PASS
-- **Timestamp:** `2026-12-15T07:34:46.149Z` (started `2026-12-15T07:32:51.670Z`)
-- **Version:** `v3.1.0` | **Branch:** `feat/fd-redirection` | **Git:** `1552a24`
-- **Build:** 2026-12-15 07:11:06 UTC
-- **Runtime:** Entity Cards Ver.3.1.0 (git: 8e1d92a, built: 2026-12-15 07:11:06 UTC) | Parser: AID-Getopt v1.2.0 (9d9d5c0) [2026-12-15 07:10:42 UTC]
-- **Draft Testbed:** Scenario `j-Ag9vw1pc-0` / Adventure `n3UrL-noNPti`
+- **Timestamp:** `2026-12-19T05:55:11.752Z` (started `2026-12-19T05:52:42.417Z`)
+- **Version:** `v3.1.0` | **Branch:** `feat/yapper-generic-interop` | **Git:** `4027b54`
+- **Build:** 2026-12-19 05:50:30 UTC
+- **Runtime:** Entity Cards Ver.3.1.0 (git: 4027b54, built: 2026-12-19 05:50:30 UTC) | Parser: AID-Getopt v1.2.1 (bc7b348) [2026-12-15 17:40:46 UTC]
+- **Draft Testbed:** Scenario `j-Ag9vw1pc-0` / Adventure `Gp4l1irIL7sV`
 
 ## Unit Suites
 - test_aid_getopt.js
