@@ -374,10 +374,12 @@ function AutoCards(inHook, inText, inStop) {
                     delete state._aid_foreign_slash;
                 }
             };
-            if (cscp && (
-                (typeof cscp.isForeignCommand === "function" && cscp.isForeignCommand(slotUid, "entity-cards")) ||
-                (typeof cscp.isForeignTask === "function" && cscp.isForeignTask(slotUid, "entity-cards"))
-            )) {
+            if (
+                cscp && (
+                    (typeof cscp.isForeignCommand === "function" && cscp.isForeignCommand(slotUid, "entity-cards")) ||
+                    (typeof cscp.isForeignTask === "function" && cscp.isForeignTask(slotUid, "entity-cards"))
+                )
+            ) {
                 clearCmdTurnFlags();
                 return inText;
             }
@@ -3592,7 +3594,10 @@ description: {1 concise sentence narrative summary}
                 // Do nothing 😜
             } else if ((AC.generation.cooldown <= 0) && (0 < AC.database.titles.candidates.length)) {
                 const isForeignCmd = Boolean(cscp && typeof cscp.isForeignCommand === "function" && cscp.isForeignCommand(slotUid, "entity-cards"));
-                const isForeignTsk = Boolean(cscp && typeof cscp.isForeignTask === "function" && cscp.isForeignTask(slotUid, "entity-cards"));
+                const isForeignTsk = Boolean(
+                    (typeof state === "object" && state?._aid_fd?.allowAiTurn) ||
+                    (cscp && typeof cscp.isForeignTask === "function" && cscp.isForeignTask(slotUid, "entity-cards"))
+                );
                 const isOwnCmdTurn = Boolean(typeof state === "object" && state && state._aid_system_command);
                 const isForeignSlash = Boolean(typeof state === "object" && state && state._aid_foreign_slash);
                 const canStartSpontaneous = !STOP && !isOwnCmdTurn && !isForeignSlash && !isForeignCmd && !isForeignTsk && !ecCtxInterop.yieldTurn
@@ -3906,6 +3911,21 @@ description: {1 concise sentence narrative summary}
             break; }
         case "output": {
             // AutoCards was called within the output modifier
+            const ecStdio = globalThis.AIDStdio;
+            const ecFdObj = (typeof state === "object" && state?._aid_fd?.ownerMod === "entity-cards" && !state._aid_fd.flushed?.output) ? state._aid_fd : null;
+            if (ecFdObj && ecFdObj.allowAiTurn && ecStdio && typeof ecStdio.flushModuleOutput === "function") {
+                const outRes = ecStdio.flushModuleOutput("entity-cards", TEXT, {
+                    state,
+                    info: typeof info === "object" ? info : null,
+                    storyCards: Array.isArray(storyCards) ? storyCards : []
+                });
+                if (outRes.handled) {
+                    CODOMAIN.initialize(outRes.text);
+                    endTurn();
+                    postMessages();
+                    break;
+                }
+            }
             if (!AC.config.doAC) {
                 promoteAmnesia();
                 if (permitOutput()) {
@@ -6729,10 +6749,13 @@ description: {1 concise sentence narrative summary}
             command = command.replace(/[\s\.\?!:;]+$/, "");
             cumulativeOffset += rawChunk.length;
             const cmdPrefix = (command.match(/^\/\s*(A|E)C/i)?.[1]?.toUpperCase() || (AC.config.operatingMode === "entity" ? "E" : "A")) + "C";
+            const ecStdio = globalThis.AIDStdio;
             const rawCmdBody = command.replace(prefixPattern, "").trim();
-            const fdRedir = (typeof globalThis.AIDGetopt?.parseRedirections === "function")
-                ? globalThis.AIDGetopt.parseRedirections(rawCmdBody)
-                : { cleanArgs: rawCmdBody, redirects: { 0: "default", 1: "action", 2: "toast", 3: "llm" } };
+            const fdRedir = (ecStdio && typeof ecStdio.parseRedirections === "function")
+                ? ecStdio.parseRedirections(rawCmdBody)
+                : ((typeof globalThis.AIDGetopt?.parseRedirections === "function")
+                    ? globalThis.AIDGetopt.parseRedirections(rawCmdBody)
+                    : { cleanArgs: rawCmdBody, redirects: { 0: "default", 1: "action", 2: "toast", 3: "llm" }, meta: {}, errors: [] });
             const fd = fdRedir.redirects;
             const [requestTitle, requestDetails, requestEntry] = (fdRedir.cleanArgs
                 .replace(/(?:{\s*)|(?:\s*})/g, "")
@@ -7104,13 +7127,47 @@ description: {1 concise sentence narrative summary}
                     }
                 }
             }
+            const ecStdioCmd = globalThis.AIDStdio;
+            const ecEnv = {
+                state: typeof state === "object" ? state : null,
+                info: typeof info === "object" ? info : null,
+                storyCards: Array.isArray(storyCards) ? storyCards : [],
+                cscp
+            };
+            const actorInfo = (ecStdioCmd && typeof ecStdioCmd.unwrapCommandInputWithActor === "function")
+                ? ecStdioCmd.unwrapCommandInputWithActor(input)
+                : { actor: null };
+            const allowAiTurn = Boolean(fd[0] === "llm" || fd[1] === "llm" || fd[2] === "llm");
+            if (ecStdioCmd && typeof ecStdioCmd.commitModuleCommand === "function" && isGetoptCommand) {
+                if (!allowAiTurn) {
+                    AC.signal.outputReplacement = result.trimEnd();
+                    if (typeof state !== "undefined") state._aid_system_command = true;
+                }
+                return ecStdioCmd.commitModuleCommand("entity-cards", {
+                    modId: "entity-cards",
+                    isSlash: true,
+                    cleanCommand: command,
+                    cleanArgs: fdRedir.cleanArgs,
+                    actor: actorInfo.actor,
+                    redirects: fd,
+                    meta: fdRedir.meta || {},
+                    errors: fdRedir.errors || []
+                }, {
+                    env: ecEnv,
+                    rawInput: input,
+                    stdout: result.trimEnd(),
+                    prefix: "/ec",
+                    slotUid,
+                    appendHandshake: allowAiTurn ? undefined : EC_INPUT_HANDSHAKE
+                });
+            }
             const fdTurn = (typeof info === "object" && info && Number.isInteger(info.actionCount)) ? info.actionCount : -1;
-            const allowAiTurn = fd[1] === "llm" || fd[0] === "llm";
             if (typeof state === "object" && state) {
                 state._aid_fd = {
                     turn: fdTurn,
                     ownerMod: "entity-cards",
                     redirects: fd,
+                    meta: fdRedir.meta || {},
                     allowAiTurn,
                     toastQueue: fd[0] === "toast" ? [command] : [],
                     llmQueue: [
@@ -7246,7 +7303,21 @@ description: {1 concise sentence narrative summary}
             }
         } else if (AC.signal.outputReplacement !== "") {
             const fdObj = (typeof state === "object" && state?._aid_fd?.ownerMod === "entity-cards" && !state._aid_fd.flushed?.output) ? state._aid_fd : null;
-            if (fdObj) {
+            const ecStdio = globalThis.AIDStdio;
+            if (fdObj && ecStdio && typeof ecStdio.flushModuleOutput === "function") {
+                const rawRep = AC.signal.outputReplacement.trim();
+                const outRes = ecStdio.flushModuleOutput("entity-cards", TEXT, {
+                    state,
+                    info: typeof info === "object" ? info : null,
+                    storyCards: Array.isArray(storyCards) ? storyCards : []
+                }, { stdout: rawRep });
+                if (fdObj.redirects[1] === "action" || fdObj.redirects[1] === "default") {
+                    const output = outRes.text.trim();
+                    CODOMAIN.initialize(output === "" ? "\n" : (getPrecedingNewlines() + output + "\n\n"));
+                } else {
+                    CODOMAIN.initialize(typeof TEXT === "string" && TEXT.trim() ? TEXT : "\n");
+                }
+            } else if (fdObj) {
                 fdObj.flushed.output = true;
                 if (Array.isArray(fdObj.toastQueue) && fdObj.toastQueue.length > 0) {
                     aidEmitToast(fdObj.toastQueue);
@@ -7255,7 +7326,7 @@ description: {1 concise sentence narrative summary}
                 const routed = (typeof globalThis.AIDGetopt?.routeOutput === "function")
                     ? globalThis.AIDGetopt.routeOutput({ stdout: rawRep }, fdObj.redirects, { state, info })
                     : { actionText: rawRep };
-                if (fdObj.redirects[1] === "action") {
+                if (fdObj.redirects[1] === "action" || fdObj.redirects[1] === "default") {
                     const output = routed.actionText.trim();
                     CODOMAIN.initialize(output === "" ? "\n" : (getPrecedingNewlines() + output + "\n\n"));
                 } else {
@@ -7458,6 +7529,14 @@ description: {1 concise sentence narrative summary}
     function aidEmitToast(lines, replaceExisting = false) {
         const list = (Array.isArray(lines) ? lines : [lines]).map(l => String(l || "").trim()).filter(Boolean);
         if (list.length === 0 || typeof state !== "object" || !state) return;
+        if (typeof globalThis.AIDStdio?.emitToast === "function") {
+            globalThis.AIDStdio.emitToast(list.join("\n"), {
+                state,
+                info: typeof info === "object" ? info : null,
+                storyCards: Array.isArray(storyCards) ? storyCards : []
+            });
+            return;
+        }
         const turn = (typeof info === "object" && info && Number.isFinite(info.actionCount)) ? info.actionCount : -1;
         const existingMsg = (typeof state.message === "string") ? state.message : "";
         const sameTurn = (turn !== -1) && (state._aid_toast_turn === turn);
@@ -8370,14 +8449,26 @@ description: {1 concise sentence narrative summary}
     // Prepare to export the codomain
     let codomain = CODOMAIN.read();
     if (HOOK === "context") {
-        const ecFdCtxTurn = (typeof info !== "undefined" && Number.isInteger(info?.actionCount)) ? info.actionCount : -1;
-        if (typeof state === "object" && state?._aid_fd && state._aid_fd.turn === ecFdCtxTurn && !state._aid_fd.flushed?.context && Array.isArray(state._aid_fd.llmQueue) && state._aid_fd.llmQueue.length > 0) {
-            state._aid_fd.flushed.context = true;
-            const injected = `\n<SYSTEM>\n[Command Output]\n${state._aid_fd.llmQueue.join("\n")}\n</SYSTEM>\n`;
+        const ecStdio = globalThis.AIDStdio;
+        if (ecStdio && typeof ecStdio.flushModuleContext === "function") {
+            const ctxEnv = { state: typeof state === "object" ? state : null, info: typeof info === "object" ? info : null, storyCards: Array.isArray(storyCards) ? storyCards : [], cscp };
             if (Array.isArray(codomain)) {
-                codomain = [`${String(codomain[0] || "")}${injected}`, codomain[1]];
+                const [nextTxt] = ecStdio.flushModuleContext("entity-cards", codomain[0], codomain[1], ctxEnv);
+                codomain = [nextTxt, codomain[1]];
             } else {
-                codomain = `${String(codomain || "")}${injected}`;
+                const [nextTxt] = ecStdio.flushModuleContext("entity-cards", codomain, STOP, ctxEnv);
+                codomain = nextTxt;
+            }
+        } else {
+            const ecFdCtxTurn = (typeof info !== "undefined" && Number.isInteger(info?.actionCount)) ? info.actionCount : -1;
+            if (typeof state === "object" && state?._aid_fd && state._aid_fd.turn === ecFdCtxTurn && !state._aid_fd.flushed?.context && Array.isArray(state._aid_fd.llmQueue) && state._aid_fd.llmQueue.length > 0) {
+                state._aid_fd.flushed.context = true;
+                const injected = `\n<SYSTEM>\n[Command Output]\n${state._aid_fd.llmQueue.join("\n")}\n</SYSTEM>\n`;
+                if (Array.isArray(codomain)) {
+                    codomain = [`${String(codomain[0] || "")}${injected}`, codomain[1]];
+                } else {
+                    codomain = `${String(codomain || "")}${injected}`;
+                }
             }
         }
     }
