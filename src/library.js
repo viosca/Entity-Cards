@@ -8,8 +8,8 @@
 //
 //                        Entity Cards (Ver.3_1_0)
 //
-//   Build Generation: 2026-12-19 05:50:30 UTC
-//   Git Commit:       4027b54
+//   Build Generation: 2026-12-21 00:40:04 UTC
+//   Git Commit:       ed11885
 //   Submodules:       AID-Getopt: 14635c6
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2026-12-19 05:50:30 UTC
+- Build Generation: 2026-12-21 00:40:04 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -39,8 +39,8 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 */
 
 var EC_BUILD_VERSION = "3.1.0";
-var EC_BUILD_TIMESTAMP = "2026-12-19 05:50:30 UTC";
-var EC_BUILD_GIT_HASH = "4027b54";
+var EC_BUILD_TIMESTAMP = "2026-12-21 00:40:04 UTC";
+var EC_BUILD_GIT_HASH = "ed11885";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -100,6 +100,7 @@ function collectECInterop(ctx = {}) {
     const bundle = {
         yieldTurn: false,
         protectedCardTitleMatchers: [],
+        protectedCardMatchers: [],
         foreignKeepLineMatchers: []
     };
     for (const adapter of _ecInteropAdapters) {
@@ -114,6 +115,11 @@ function collectECInterop(ctx = {}) {
         if (Array.isArray(part.protectedCardTitleMatchers)) {
             for (const rx of part.protectedCardTitleMatchers) {
                 if (rx && typeof rx.test === "function") bundle.protectedCardTitleMatchers.push(rx);
+            }
+        }
+        if (Array.isArray(part.protectedCardMatchers)) {
+            for (const fn of part.protectedCardMatchers) {
+                if (typeof fn === "function") bundle.protectedCardMatchers.push(fn);
             }
         }
         if (Array.isArray(part.foreignKeepLineMatchers)) {
@@ -134,7 +140,14 @@ function isProtectedInteropCard(card, bundle) {
         cscp: (typeof globalThis !== "undefined" ? globalThis.AID_CSCP : null)
     });
     const title = card.title.trim();
-    return b.protectedCardTitleMatchers.some(rx => rx.test(title));
+    if (b.protectedCardTitleMatchers.some(rx => rx.test(title))) return true;
+    return Array.isArray(b.protectedCardMatchers) && b.protectedCardMatchers.some(fn => {
+        try {
+            return fn(card) === true;
+        } catch (_) {
+            return false;
+        }
+    });
 }
 
 registerECInteropAdapter({
@@ -10493,6 +10506,8 @@ const BONDS_CONFIG_RX = /^\s*(?:(?:Inner Self\s*\/\s*)?Bonds\s+(?:Config|Setting
 const NEMESIS_CONFIG_RX = /^\s*(?:Configure\s+Nemesis|\u2694\s*Nemesis\b|\u2699\s*Nemesis\b|Neme\.?sys\b.*|Nemesis\s*(?::\s*.+|Roster|Facts|Settings|Diagnostics|Task.*))\s*$/i;
 const STATS_CARD_RX = /^\s*Stats(?:\s*:|\s+(?:Settings|Data|Diagnostics|Task)\b)/i;
 const YAPPER_ECOSYSTEM_CARD_RX = /^\s*(?:Mundus|Animus|Domain|Secrets|Deadlines)\s*(?::\s*.+|\s+(?:Settings|Diagnostics|Task.*))|Return\s+by\s+Death|Time\s+Loop|Current\s+Loop\s*$/i;
+const DEC20_ECOSYSTEM_CARD_RX = /^\s*(?:Mind:\s*.+|Atlas:\s*.+|Territory:\s*.+|Faction:\s*.+|Loop\s+Settings|(?:Secrets|Deadlines|Time\s+Loop)\s+Bridge|Current\s+Territory|Your\s+Realm|Active\s+(?:Secrets|Deadlines)|Inner\s+Self\s+Settings)\s*$/i;
+const SEALED_MARKER_RX = /\[Sealed\]/i;
 const CONFIGURE_IS_RX = /^\s*Configure\s+Inner\s+Self\s*$/i;
 const GENERIC_SYS_TITLE_RX = /^\s*(?:Configure\s+.+|.+\s+(?:Settings|Diagnostics|record\s+data)|.+\s+Task(?:\s*[—–-]*\s*\(do not edit\)|\s+—\s+do\s+not\s+edit))\s*$/i;
 const FOREIGN_TASK_TITLE_RX = /\bTask(?:\s*[—–-]*\s*\(do not edit\)|\s+—\s+do\s+not\s+edit)\s*$|^(?:Bonds|Neme\.?sys|Stats|Mundus|Animus)\s+Task\b/i;
@@ -10560,8 +10575,12 @@ if (typeof registerECInteropAdapter === "function") {
                     NEMESIS_CONFIG_RX,
                     STATS_CARD_RX,
                     YAPPER_ECOSYSTEM_CARD_RX,
+                    DEC20_ECOSYSTEM_CARD_RX,
                     CONFIGURE_IS_RX,
                     GENERIC_SYS_TITLE_RX
+                ],
+                protectedCardMatchers: [
+                    c => SEALED_MARKER_RX.test(String(c?.entry || "")) || SEALED_MARKER_RX.test(String(c?.description || ""))
                 ],
                 foreignKeepLineMatchers: [
                     (line, idx, _lines, st) => {

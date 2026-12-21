@@ -251,6 +251,87 @@ function bootEC(storyCards = [], opts = {}) {
     console.log("   ✔ 4. Generic yapper-interface (Bonds v2 + Peer Settings/Task) protection & yield verified");
 }
 
+// ----------------------------------------------------------------------------
+// 5. Dec 20 Ecosystem Titles & [Sealed] protectedCardMatchers Hook
+// ----------------------------------------------------------------------------
+{
+    const sealedCard = {
+        title: "Sealed Lore Card",
+        keys: "sealed_lore",
+        type: "character",
+        entry: "[Sealed] Do not touch.",
+        description: ""
+    };
+    const sealedDescCard = {
+        title: "Sealed Desc Card",
+        keys: "sealed_desc",
+        type: "character",
+        entry: "Normal entry",
+        description: "Notes [Sealed]"
+    };
+    const normalCard = {
+        title: "Normal Card",
+        keys: "normal_key",
+        type: "character",
+        entry: "Just a normal card.",
+        description: ""
+    };
+    const cards = [
+        sealedCard,
+        sealedDescCard,
+        normalCard,
+        { title: "Mind: Elena", keys: "mind_elena", type: "class", entry: "", description: "" },
+        { title: "Atlas: Continent", keys: "atlas_cont", type: "class", entry: "", description: "" },
+        { title: "Territory: North", keys: "terr_north", type: "class", entry: "", description: "" },
+        { title: "Faction: Guild", keys: "fac_guild", type: "class", entry: "", description: "" },
+        { title: "Loop Settings", keys: "loop_cfg", type: "class", entry: "", description: "" },
+        { title: "Secrets Bridge", keys: "sec_bridge", type: "class", entry: "", description: "" },
+        { title: "Deadlines Bridge", keys: "dead_bridge", type: "class", entry: "", description: "" },
+        { title: "Time Loop Bridge", keys: "tl_bridge", type: "class", entry: "", description: "" },
+        { title: "Current Territory", keys: "cur_terr", type: "class", entry: "", description: "" },
+        { title: "Your Realm", keys: "your_realm", type: "class", entry: "", description: "" },
+        { title: "Active Secrets", keys: "act_sec", type: "class", entry: "", description: "" },
+        { title: "Active Deadlines", keys: "act_dead", type: "class", entry: "", description: "" },
+        { title: "Inner Self Settings", keys: "is_cfg", type: "class", entry: "", description: "" }
+    ];
+    const { sandbox } = bootEC(cards, { actionCount: 5 });
+    sandbox.text = "/ec";
+    sandbox.AutoCards("input", "/ec");
+    sandbox.AutoCards("output", "");
+
+    const guard = sandbox._ecInteropAdapters.find(a => a.id === "handover-guard");
+    assert(guard, "handover-guard adapter must be registered");
+    const collected = guard.collect({ storyCards: cards, turn: 5 });
+    assert(Array.isArray(collected.protectedCardMatchers) && collected.protectedCardMatchers.length > 0,
+        "handover-guard must export protectedCardMatchers");
+
+    // Verify all Dec 20 titles match protectedCardTitleMatchers
+    for (const c of cards.slice(3)) {
+        assert(
+            collected.protectedCardTitleMatchers.some(rx => rx.test(c.title)),
+            `Dec 20 card '${c.title}' must match protectedCardTitleMatchers`
+        );
+    }
+
+    // Verify [Sealed] cards are ignored by /ec collision checks while normalCard is NOT ignored
+    sandbox.text = '/ec "sealed_lore" -p';
+    const sealedOut = sandbox.AutoCards("input", '/ec "sealed_lore" -p');
+    assert(/\/EC \{Sealed Lore\} \[-person\] -> Success!/i.test(sealedOut || ""),
+        `[Sealed] entry card must be protected by isProtectedInteropCard (got: ${sealedOut})`);
+
+    sandbox.text = '/ec "sealed_desc" -p';
+    const sealedDescOut = sandbox.AutoCards("input", '/ec "sealed_desc" -p');
+    assert(/\/EC \{Sealed Desc\} \[-person\] -> Success!/i.test(sealedDescOut || ""),
+        `[Sealed] description card must be protected by isProtectedInteropCard (got: ${sealedDescOut})`);
+
+    sandbox.text = '/ec "normal_key" -p';
+    const normalOut = sandbox.AutoCards("input", '/ec "normal_key" -p');
+    assert(/already used as a trigger key/i.test(normalOut || ""),
+        `Normal card must NOT be protected by isProtectedInteropCard (got: ${normalOut})`);
+
+    console.log("   ✔ 5. Dec 20 ecosystem titles & [Sealed] protectedCardMatchers verified");
+}
+
 console.log("\n==================================================================");
 console.log("  🎉 ALL ENTITY-CARDS INTEROP GUARD TESTS PASSED (100%)");
 console.log("==================================================================");

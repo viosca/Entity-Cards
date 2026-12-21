@@ -11,6 +11,8 @@ const BONDS_CONFIG_RX = /^\s*(?:(?:Inner Self\s*\/\s*)?Bonds\s+(?:Config|Setting
 const NEMESIS_CONFIG_RX = /^\s*(?:Configure\s+Nemesis|\u2694\s*Nemesis\b|\u2699\s*Nemesis\b|Neme\.?sys\b.*|Nemesis\s*(?::\s*.+|Roster|Facts|Settings|Diagnostics|Task.*))\s*$/i;
 const STATS_CARD_RX = /^\s*Stats(?:\s*:|\s+(?:Settings|Data|Diagnostics|Task)\b)/i;
 const YAPPER_ECOSYSTEM_CARD_RX = /^\s*(?:Mundus|Animus|Domain|Secrets|Deadlines)\s*(?::\s*.+|\s+(?:Settings|Diagnostics|Task.*))|Return\s+by\s+Death|Time\s+Loop|Current\s+Loop\s*$/i;
+const DEC20_ECOSYSTEM_CARD_RX = /^\s*(?:Mind:\s*.+|Atlas:\s*.+|Territory:\s*.+|Faction:\s*.+|Loop\s+Settings|(?:Secrets|Deadlines|Time\s+Loop)\s+Bridge|Current\s+Territory|Your\s+Realm|Active\s+(?:Secrets|Deadlines)|Inner\s+Self\s+Settings)\s*$/i;
+const SEALED_MARKER_RX = /\[Sealed\]/i;
 const CONFIGURE_IS_RX = /^\s*Configure\s+Inner\s+Self\s*$/i;
 const GENERIC_SYS_TITLE_RX = /^\s*(?:Configure\s+.+|.+\s+(?:Settings|Diagnostics|record\s+data)|.+\s+Task(?:\s*[—–-]*\s*\(do not edit\)|\s+—\s+do\s+not\s+edit))\s*$/i;
 const FOREIGN_TASK_TITLE_RX = /\bTask(?:\s*[—–-]*\s*\(do not edit\)|\s+—\s+do\s+not\s+edit)\s*$|^(?:Bonds|Neme\.?sys|Stats|Mundus|Animus)\s+Task\b/i;
@@ -78,8 +80,12 @@ if (typeof registerECInteropAdapter === "function") {
                     NEMESIS_CONFIG_RX,
                     STATS_CARD_RX,
                     YAPPER_ECOSYSTEM_CARD_RX,
+                    DEC20_ECOSYSTEM_CARD_RX,
                     CONFIGURE_IS_RX,
                     GENERIC_SYS_TITLE_RX
+                ],
+                protectedCardMatchers: [
+                    c => SEALED_MARKER_RX.test(String(c?.entry || "")) || SEALED_MARKER_RX.test(String(c?.description || ""))
                 ],
                 foreignKeepLineMatchers: [
                     (line, idx, _lines, st) => {

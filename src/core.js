@@ -98,6 +98,7 @@ function collectECInterop(ctx = {}) {
     const bundle = {
         yieldTurn: false,
         protectedCardTitleMatchers: [],
+        protectedCardMatchers: [],
         foreignKeepLineMatchers: []
     };
     for (const adapter of _ecInteropAdapters) {
@@ -112,6 +113,11 @@ function collectECInterop(ctx = {}) {
         if (Array.isArray(part.protectedCardTitleMatchers)) {
             for (const rx of part.protectedCardTitleMatchers) {
                 if (rx && typeof rx.test === "function") bundle.protectedCardTitleMatchers.push(rx);
+            }
+        }
+        if (Array.isArray(part.protectedCardMatchers)) {
+            for (const fn of part.protectedCardMatchers) {
+                if (typeof fn === "function") bundle.protectedCardMatchers.push(fn);
             }
         }
         if (Array.isArray(part.foreignKeepLineMatchers)) {
@@ -132,7 +138,14 @@ function isProtectedInteropCard(card, bundle) {
         cscp: (typeof globalThis !== "undefined" ? globalThis.AID_CSCP : null)
     });
     const title = card.title.trim();
-    return b.protectedCardTitleMatchers.some(rx => rx.test(title));
+    if (b.protectedCardTitleMatchers.some(rx => rx.test(title))) return true;
+    return Array.isArray(b.protectedCardMatchers) && b.protectedCardMatchers.some(fn => {
+        try {
+            return fn(card) === true;
+        } catch (_) {
+            return false;
+        }
+    });
 }
 
 registerECInteropAdapter({
