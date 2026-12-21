@@ -950,6 +950,7 @@ description: {1 concise sentence narrative summary}
         scan:    { short: "s", aliases: ["check", "candidates", "list"], type: "boolean" },
         next:    { short: "n", aliases: ["generate-next"], type: "boolean" },
         trigger: { aliases: ["card-trigger"], type: "string", enum: ["auto", "manual"] },
+        playerCards: { aliases: ["player-cards"], type: "string", enum: ["readonly", "memories-only", "full"] },
         manual:  { type: "boolean" },
         auto:    { type: "boolean" },
         mode:    { short: "m", type: "string", enum: ["entity", "classic"] },
@@ -2236,6 +2237,7 @@ description: {1 concise sentence narrative summary}
                     const [card, isAuto, titleKey] = getIntendedCard(targetCard);
                     if (
                         (card === null)
+                        || ((AC.config.playerCardMode || "readonly") === "readonly" && isProtectedPlayerTitle(card.title || targetCard))
                         || card.description.replace(/\s+/g, " ").toLowerCase().includes(newMemory.toLowerCase())
                     ) {
                         return false;
@@ -2603,6 +2605,13 @@ description: {1 concise sentence narrative summary}
                         notify(reqTrig === "manual"
                             ? "Card creation trigger set to: manual (use /ec --scan and /ec --next)"
                             : "Card creation trigger set to: auto");
+                    }
+                }
+                if (typeof settings.playercardmode === "string") {
+                    const reqPcm = settings.playercardmode.toLowerCase().trim();
+                    if ((reqPcm === "readonly" || reqPcm === "memories-only" || reqPcm === "full") && (reqPcm !== AC.config.playerCardMode)) {
+                        AC.config.playerCardMode = reqPcm;
+                        notify("Player card mode set to: " + reqPcm);
                     }
                 }
                 if ((settings.deleteallautomaticstorycards === true) && (AC.config.deleteAllAutoCards === null)) {
@@ -3394,6 +3403,9 @@ description: {1 concise sentence narrative summary}
                 } else if (exceedsMemoryLimit()) {
                     const titleHeaderMatch = unwrappedEntry.match(titleHeaderMatcher);
                     if (titleHeaderMatch && isAuto(titleHeaderMatch[1])) {
+                        if ((AC.config.playerCardMode || "readonly") === "readonly" && isProtectedPlayerTitle(titleHeaderMatch[1])) {
+                            continue;
+                        }
                         prepareMemoryCompression(titleHeaderMatch[1].toLowerCase());
                         break;
                     }
@@ -3408,6 +3420,7 @@ description: {1 concise sentence narrative summary}
                     if (
                         (0 < cardEvent.pendingMemories.length)
                         && /{\s*updates?\s*:\s*true\s*,\s*limits?\s*:[\s\S]*?}/i.test(card.description)
+                        && !((AC.config.playerCardMode || "readonly") === "readonly" && isProtectedPlayerTitle(titleKey))
                     ) {
                         // Add new card memories
                         const associationsHashed = (function() {
@@ -3475,7 +3488,7 @@ description: {1 concise sentence narrative summary}
                     continue;
                 }
                 const [oldTitleHeader, oldTitle] = titleHeaderMatch;
-                if (!isAuto(oldTitle)) {
+                if (!isAuto(oldTitle) || ((AC.config.playerCardMode || "readonly") !== "full" && isProtectedPlayerTitle(oldTitle))) {
                     continue;
                 }
                 const surname = isNamed(oldTitle, true);
@@ -5371,6 +5384,7 @@ description: {1 concise sentence narrative summary}
             const title = predefinedPair[0] || titleKeyPair.newTitle;
             if (
                 (title === "")
+                || (!isManual && (AC.config.playerCardMode || "readonly") !== "full" && isProtectedPlayerTitle(title))
                 || (("title" in AC.generation.workpiece) && (title === AC.generation.workpiece.title))
                 || (isAwaitingGeneration() && (AC.generation.pending.some(pendingWorkpiece => (
                     ("title" in pendingWorkpiece) && (title === pendingWorkpiece.title)
@@ -5538,6 +5552,9 @@ description: {1 concise sentence narrative summary}
         static redoCard(request, useOldInfo, newInfo) {
             request = { ...request };
             const card = getIntendedCard(request.title)[0];
+            if ((AC.config.playerCardMode || "readonly") !== "full" && isProtectedPlayerTitle(request.title || card?.title)) {
+                return false;
+            }
             const oldCard = O.f({...card});
             if (!eraseCard(card)) {
                 return false;
@@ -6039,6 +6056,7 @@ description: {1 concise sentence narrative summary}
             operatingMode: mode,
             // Card creation trigger: "auto" (spontaneous after cooldown) or "manual" (only /ec --next or /ec <Title>)
             cardCreationTrigger: (typeof DEFAULT_CARD_CREATION_TRIGGER === "string" && /^manual$/i.test(DEFAULT_CARD_CREATION_TRIGGER.trim())) ? "manual" : "auto",
+            playerCardMode: "readonly",
             // Header to replace "World Lore:" in context
             ECContextHeader: check(DEFAULT_EC_CONTEXT_HEADER, "Named Entities (NER):", "string"),
             // Entity Cards Presets
@@ -6177,7 +6195,7 @@ description: {1 concise sentence narrative summary}
         );
     }
     function isolateNotesAndMemories(str) {
-        const bisector = str.search(/\s*(?:{|(?:title|update|limit)s?\s*:)\s*/i);
+        const bisector = str.search(/\s*(?:\{?\s*(?:title|update|limit)s?\s*:)\s*/i);
         if (bisector === -1) {
             return [str, ""];
         } else {
@@ -6185,7 +6203,14 @@ description: {1 concise sentence narrative summary}
         }
     }
     function removeAutoProps(str) {
-        return cleanSpaces(str
+        const playerMetaBraceRx = /\{[^{}]*\b(?:player|groups?|aliases)\s*:[^{}]*\}/gi;
+        const stashedPlayerMeta = [];
+        const preStashed = String(str || "").replace(playerMetaBraceRx, m => {
+            const key = `\u200B__EC_PMETA_${stashedPlayerMeta.length}__\u200B`;
+            stashedPlayerMeta.push(m);
+            return key;
+        });
+        let cleaned = cleanSpaces(preStashed
             .replace(/\s*{([\s\S]*?)}\s*/g, (bracedMatch, enclosedProperties) => {
                 if (enclosedProperties.trim().length < 150) {
                     return "\n";
@@ -6199,6 +6224,23 @@ description: {1 concise sentence narrative summary}
             .replace(/\s*(?:{|(?:title|update|limit)s?\s*:|})\s*/gi, "\n")
             .trim()
         );
+        for (let i = 0; i < stashedPlayerMeta.length; i++) {
+            cleaned = cleaned.replace(`\u200B__EC_PMETA_${i}__\u200B`, stashedPlayerMeta[i]);
+        }
+        return cleaned;
+    }
+    function getECRoster() {
+        if (globalThis.AIDMp && typeof globalThis.AIDMp.discoverRoster === "function") {
+            return globalThis.AIDMp.discoverRoster({
+                info: typeof info === "object" ? info : null,
+                storyCards: Array.isArray(storyCards) ? storyCards : []
+            });
+        }
+        return { players: [], aliasToCanon: {}, groups: {}, isMultiplayer: false };
+    }
+    function isProtectedPlayerTitle(rawTitle) {
+        const roster = getECRoster();
+        return Boolean(globalThis.AIDMp && globalThis.AIDMp.isPlayerCharacter(String(rawTitle || ""), roster));
     }
     function insertTitle(prompt, title) {
         return prompt.replace((
@@ -6259,6 +6301,7 @@ description: {1 concise sentence narrative summary}
             "> Enable Auto-Cards: " + AC.config.doAC,
             "> Operating Mode: " + (isEntity ? "Entity Cards" : "Classic Auto-Cards"),
             "> Card creation trigger: " + AC.config.cardCreationTrigger,
+            "> Player card mode: " + (AC.config.playerCardMode || "readonly"),
             "> Show detailed guide: false",
             "> Delete all automatic story cards: false",
             "> Reset all config settings and prompts: false",
@@ -6772,7 +6815,7 @@ description: {1 concise sentence narrative summary}
                 logEvent(`/${cmdPrefix}`);
             } else {
                 const cli = parseCommandLine(requestTitle);
-                if (cli.flags.version || cli.flags.help || cli.flags.info || cli.flags.abort || cli.flags.scan || cli.flags.manual || cli.flags.auto || cli.flags.trigger !== undefined || cli.flags.mode !== undefined || cli.flags.preset !== undefined || cli.flags.header !== undefined || cli.flags.redoAll || (!cli.title && (cli.flags.entityType || cli.flags.redo))) {
+                if (cli.flags.version || cli.flags.help || cli.flags.info || cli.flags.abort || cli.flags.scan || cli.flags.manual || cli.flags.auto || cli.flags.trigger !== undefined || cli.flags.playerCards !== undefined || cli.flags.mode !== undefined || cli.flags.preset !== undefined || cli.flags.header !== undefined || cli.flags.redoAll || (!cli.title && (cli.flags.entityType || cli.flags.redo))) {
                     isGetoptCommand = true;
                 } else if (!cli.flags.next) {
                     isCardGenCommand = true;
@@ -6950,6 +6993,21 @@ description: {1 concise sentence narrative summary}
                         result += `/${cmdPrefix} trigger -> Unknown trigger "${cli.flags.trigger}". Valid values: auto, manual\n\n`;
                         logEvent(`/${cmdPrefix} trigger: invalid "${cli.flags.trigger}"`);
                     }
+                } else if (cli.flags.playerCards !== undefined) {
+                    const reqPcm = String(cli.flags.playerCards || "").toLowerCase().trim();
+                    if (reqPcm === "readonly" || reqPcm === "memories-only" || reqPcm === "full") {
+                        AC.config.playerCardMode = reqPcm;
+                        const masterTemplate = getConfigureCardTemplate();
+                        const cfgCard = Internal.getCard(c => c && matchesSysCard(c, masterTemplate));
+                        if (cfgCard) {
+                            cfgCard.entry = getConfigureCardEntry();
+                        }
+                        result += `/${cmdPrefix} player-cards -> Player card mode set to: ${reqPcm}\n\n`;
+                        logEvent(`/${cmdPrefix} player-cards: ${reqPcm}`);
+                    } else {
+                        result += `/${cmdPrefix} player-cards -> Unknown mode "${cli.flags.playerCards}". Valid values: readonly, memories-only, full\n\n`;
+                        logEvent(`/${cmdPrefix} player-cards: invalid "${cli.flags.playerCards}"`);
+                    }
                 } else if (cli.flags.mode !== undefined) {
                     const requestedMode = (cli.flags.mode === "ec" ? "entity" : (cli.flags.mode === "ac" ? "classic" : cli.flags.mode));
                     if (requestedMode === "entity" || requestedMode === "classic") {
@@ -7012,7 +7070,10 @@ description: {1 concise sentence narrative summary}
                     ), true);
                     let count = 0;
                     for (const card of redo) {
-                        const titleMatch = Internal.SCContainerUnwrap(card.entry).match(titleMatchPattern);  
+                        const titleMatch = Internal.SCContainerUnwrap(card.entry).match(titleMatchPattern);
+                        if (titleMatch && ((AC.config.playerCardMode || "readonly") !== "full" && isProtectedPlayerTitle(titleMatch[1]))) {
+                            continue;
+                        }
                         if (titleMatch && Internal.redoCard(O.f({title: titleMatch[1]}), true, "")) {
                             count++;
                         }
@@ -8137,6 +8198,9 @@ description: {1 concise sentence narrative summary}
         }
         if (isManual) {
             return checkPlurals(title, t => (isUsed(t) || isSystemBanned(t)), true);
+        }
+        if ((AC.config.playerCardMode || "readonly") !== "full" && isProtectedPlayerTitle(title)) {
+            return true;
         }
         return checkPlurals(title, t => (isUsed(t) || isBanned(t)));
     }
