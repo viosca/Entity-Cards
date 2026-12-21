@@ -4,8 +4,10 @@ All notable changes to **Entity-Cards** are documented in this file.
 
 ## [Unreleased]
 ### Added
-- **Shell FD Redirections:** Synced `aid-getopt` (`453fe4d`) and wired FD redirections (`0>null`, `>toast`, `>llm`, `>-toast`, `>+action`, `2>null`) on `/ec` and `/ac` (`751f369`).
-- **Generic CSCP Interop Port:** Added `InteropPort` (`HandoverGuard` + `cscp-interop`) for `turnHold` and `foreignPatterns` coordination with 3rd-party modules (`38cea7c`).
+- **Shell FD Redirections & `AIDStdio`:** Synced `aid-getopt` (`453fe4d`), migrated to shared `AIDStdio` (`library-aid-stdio.js`), and wired FD redirections (`0>null`, `>toast`, `>llm`, `>-toast`, `>+action`, `2>null`, `>>card`, `4>card`) on `/ec` and `/ac` (`751f369`).
+- **Multiplayer Player Card Modes (`AIDMp`):** Added `playerCardMode` (`readonly` | `memories-only` | `full`) across 6 generation/update boundaries plus `PLAYER_META_BRACE_RX` stashing.
+- **Standalone `LSIv2` Extraction:** Extracted `LSIv2` from `Entity-Cards` into standalone `aid-lsi` (`library-aid-lsi.js`).
+- **Generic CSCP Interop Port & Dec 20 Ecosystem Guards:** Added `InteropPort` (`HandoverGuard` + `cscp-interop`) for `turnHold` and `foreignPatterns` coordination (`38cea7c`) and Dec 20 mind-engine / ecosystem card guards.
 
 ## [3.1.0] — 2026-12-13
 ### Added
