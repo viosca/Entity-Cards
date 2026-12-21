@@ -8,8 +8,8 @@
 //
 //                        Entity Cards (Ver.3_1_0)
 //
-//   Build Generation: 2026-12-21 00:40:04 UTC
-//   Git Commit:       ed11885
+//   Build Generation: 2026-12-21 00:49:10 UTC
+//   Git Commit:       719c3cb
 //   Submodules:       AID-Getopt: 14635c6
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2026-12-21 00:40:04 UTC
+- Build Generation: 2026-12-21 00:49:10 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -39,8 +39,8 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 */
 
 var EC_BUILD_VERSION = "3.1.0";
-var EC_BUILD_TIMESTAMP = "2026-12-21 00:40:04 UTC";
-var EC_BUILD_GIT_HASH = "ed11885";
+var EC_BUILD_TIMESTAMP = "2026-12-21 00:49:10 UTC";
+var EC_BUILD_GIT_HASH = "719c3cb";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -2388,10 +2388,6 @@ description: {1 concise sentence narrative summary}
     let DEFAULT_MINIMUM_LOOK_BACK_DISTANCE = 5
     // (2 to 88)
 
-    // Is Live Script Interface v2 enabled?
-    let DEFAULT_DO_LSI_V2 = false
-    // (true or false)
-
     // Should the "Debug Data" story card be visible?
     let DEFAULT_SHOW_DEBUG_DATA = false
     // (true or false)
@@ -2933,12 +2929,7 @@ description: {1 concise sentence narrative summary}
     }
     // Container for the persistent state of AutoCards
     const AC = (function() {
-        if (state.LSIv2) {
-            // The Auto-Cards external API is also available from within the inner scope of LSIv2
-            // Call with AutoCards().API.nameOfFunction(yourArguments);
-            state.LSIv2 = migrateACState(state.LSIv2);
-            return state.LSIv2;
-        } else if (state.AutoCards) {
+        if (state.AutoCards) {
             // state.AutoCards is prioritized for performance
             state.AutoCards = migrateACState(state.AutoCards);
             return state.AutoCards;
@@ -2958,7 +2949,7 @@ description: {1 concise sentence narrative summary}
             config: [
                 "doAC", "deleteAllAutoCards", "pinConfigureCard", "addCardCooldown", "bulletedListMode", "rawAIPromptMode", "rawAIResponseMode", 
                 "defaultEntryLimit", "defaultCardsDoMemoryUpdates", "defaultMemoryLimit", "memoryCompressionRatio", "ignoreAllCapsTitles", "readFromInputs", 
-                "minimumLookBackDistance", "LSIv2", 
+                "minimumLookBackDistance", 
                 "trimPhraseFragCards", "trimDelimiterFragCards", "stripAsterisksCards", "prettifyEmDashesCards",
                 "operatingMode", "ECContextHeader", "autoTypeCards", "trimPhraseFragStory", "trimDelimiterFragStory", "stripAsterisksStory", "prettifyEmDashesStory", "normalizeWhitespaceStory",
                 "SCContainerize", "SCContainerOpen", "SCContainerClose", "SCContainerAIBeginSentinel", "SCContainerAIEndSentinel",
@@ -3029,7 +3020,7 @@ description: {1 concise sentence narrative summary}
                 outputReplacement: "",
                 // info.maxChars is only defined onContext but must be accessed during other hooks too
                 maxChars: Math.abs(info?.maxChars || 3200),
-                // An error occured within the isolateLSIv2 scope during an earlier hook
+                // Upstream error signal
                 upstreamError: ""
             },
             // Moderates the generation of new story card entries
@@ -3208,7 +3199,6 @@ description: {1 concise sentence narrative summary}
                                 return !(
                                     (lowerMemory.includes("select") && lowerMemory.includes("continue"))
                                     || lowerMemory.includes(">>>") || lowerMemory.includes("<<<")
-                                    || lowerMemory.includes("lsiv2")
                                 );
                             })
                             .join("\n")
@@ -3313,15 +3303,10 @@ description: {1 concise sentence narrative summary}
                 * @function
                 * @param {boolean} shouldHalt A boolean value indicating whether to engage (true) or disengage (false) emergency halt
                 * @returns {boolean} The value that was set
-                * @throws {Error} If called from within isolateLSIv2 scope or with a non-boolean argument
+                * @throws {Error} If called with a non-boolean argument
                 */
                 emergencyHalt: function(shouldHalt) {
-                    const scopeRestriction = new Error();
-                    if (scopeRestriction.stack && scopeRestriction.stack.includes("isolateLSIv2")) {
-                        throw new Error(
-                            "Scope restriction: AutoCards().API.emergencyHalt() cannot be called from within LSIv2 (prevents deadlock) but you're more than welcome to use AutoCards().API.postponeEvents() instead!"
-                        );
-                    } else if (typeof shouldHalt === "boolean") {
+                    if (typeof shouldHalt === "boolean") {
                         AC.signal.emergencyHalt = shouldHalt;
                     } else {
                         throw new Error(
@@ -3743,589 +3728,7 @@ description: {1 concise sentence narrative summary}
             break; }
         }
         CODOMAIN.initialize(TEXT);
-    } else if ((AC.config.LSIv2 !== null) && AC.config.LSIv2) {
-        // Silly recursion shenanigans
-        state.LSIv2 = AC;
-        AC.config.LSIv2 = false;
-        const LSI_DOMAIN = AutoCards(HOOK, TEXT, STOP);
-        // Is this lazy loading mechanism overkill? Yes. But it's fun!
-        const factories = O.f({
-            library: () => ({
-                name: Words.reserved.library,
-                entry: prose(
-                    "// Your adventure's Shared Library code goes here",
-                    "// Example Library code:",
-                    "state.promptDragon ??= false;",
-                    "state.mind ??= 0;",
-                    "state.willStop ??= false;",
-                    "function formatMessage(message, space = \" \") {",
-                    "    let leadingNewlines = \"\";",
-                    "    let trailingNewlines = \"\\n\\n\";",
-                    "    if (text.startsWith(\"\\n> \")) {",
-                    "        // We don't want any leading/trailing newlines for Do/Say",
-                    "        trailingNewlines = \"\";",
-                    "    } else if (history && (0 < history.length)) {",
-                    "        // Decide leading newlines based on the previous action",
-                    "        const action = history[history.length - 1];",
-                    "        if ((action.type === \"continue\") || (action.type === \"story\")) {",
-                    "            if (!action.text.endsWith(\"\\n\")) {",
-                    "                leadingNewlines = \"\\n\\n\";",
-                    "            } else if (!action.text.endsWith(\"\\n\\n\")) {",
-                    "                leadingNewlines = \"\\n\";",
-                    "            }",
-                    "        }",
-                    "    }",
-                    "    return leadingNewlines + \"{>\" + space + (message",
-                    "        .replace(/(?:\\s*(?:{>|<})\\s*)+/g, \" \")",
-                    "        .trim()",
-                    "    ) + space + \"<}\" + trailingNewlines;",
-                    "}"),
-                description:
-                    "// You may also continue your Library code below",
-                singleton: false,
-                position: 2
-            }),
-            input: () => ({
-                name: Words.reserved.input,
-                entry: prose(
-                    "// Your adventure's Input Modifier code goes here",
-                    "// Example Input code:",
-                    "const minds = [",
-                    "\"kind and gentle\",",
-                    "\"curious and eager\",",
-                    "\"cruel and evil\"",
-                    "];",
-                    "// Type any of these triggers into a Do/Say/Story action",
-                    "const commands = new Map([",
-                    "[\"encounter dragon\", () => {",
-                    "    AutoCards().API.postponeEvents(1);",
-                    "    state.promptDragon = true;",
-                    "    text = formatMessage(\"You encounter a dragon!\");",
-                    "    log(\"A dragon appears!\");",
-                    "}],",
-                    "[\"summon leah\", () => {",
-                    "    alterMind();",
-                    "    const success = AutoCards().API.generateCard({",
-                    "        title: \"Leah\",",
-                    "        entryPromptDetails: (",
-                    "            \"Leah is an exceptionally \" +",
-                    "            minds[state.mind] +",
-                    "            \" woman\"",
-                    "        ),",
-                    "        entryStart: \"Leah is your magically summoned assistant.\"",
-                    "    });",
-                    "    if (success) {",
-                    "        text = formatMessage(\"You begin summoning Leah!\");",
-                    "        log(\"Attempting to summon Leah\");",
-                    "    } else {",
-                    "        text = formatMessage(\"You failed to summon Leah...\");",
-                    "        log(\"Leah could not be summoned\");",
-                    "    }",
-                    "}],",
-                    "[\"alter leah\", () => {",
-                    "    alterMind();",
-                    "    const success = AutoCards().API.redoCard(\"Leah\", true, (",
-                    "        \"You used your magic on Leah\\n\" +",
-                    "        \"Therefore she is now entirely \" +",
-                    "        minds[state.mind]",
-                    "    ));",
-                    "    if (success) {",
-                    "        text = formatMessage(",
-                    "            \"You proceed to alter Leah's mind!\"",
-                    "        );",
-                    "        log(\"Attempting to alter Leah\");",
-                    "    } else {",
-                    "        text = formatMessage(\"You failed to alter Leah...\");",
-                    "        log(\"Leah could not be altered\");",
-                    "    }",
-                    "}],",
-                    "[\"show api\", () => {",
-                    "    state.showAPI = true;",
-                    "    text = formatMessage(\"Displaying the Auto-Cards API below\");",
-                    "}],",
-                    "[\"force stop\", () => {",
-                    "    state.willStop = true;",
-                    "}]",
-                    "]);",
-                    "const lowerText = text.toLowerCase();",
-                    "for (const [trigger, implement] of commands) {",
-                    "    if (lowerText.includes(trigger)) {",
-                    "        implement();",
-                    "        break;",
-                    "    }",
-                    "}",
-                    "function alterMind() {",
-                    "    state.mind = (state.mind + 1) % minds.length;",
-                    "    return;",
-                    "}"),
-                description:
-                    "// You may also continue your Input code below",
-                singleton: false,
-                position: 3
-            }),
-            context: () => ({
-                name: Words.reserved.context,
-                entry: prose(
-                    "// Your adventure's Context Modifier code goes here",
-                    "// Example Context code:",
-                    "text = text.replace(/\\s*{>[\\s\\S]*?<}\\s*/gi, \"\\n\\n\");",
-                    "if (state.willStop) {",
-                    "    state.willStop = false;",
-                    "    // Assign true to prevent the onOutput hook",
-                    "    // This can only be done onContext",
-                    "    stop = true;",
-                    "} else if (state.promptDragon) {",
-                    "    state.promptDragon = false;",
-                    "    text = (",
-                    "        text.trimEnd() +",
-                    "        \"\\n\\nA cute little dragon softly lands upon your head. \"",
-                    "    );",
-                    "}"),
-                description:
-                    "// You may also continue your Context code below",
-                singleton: false,
-                position: 4
-            }),
-            output: () => ({
-                name: Words.reserved.output,
-                entry: prose(
-                    "// Your adventure's Output Modifier code goes here",
-                    "// Example Output code:",
-                    "if (state.showAPI) {",
-                    "    state.showAPI = false;",
-                    "    const apiKeys = (Object.keys(AutoCards().API)",
-                    "        .map(key => (\"AutoCards().API.\" + key + \"()\"))",
-                    "    );",
-                    "    text = formatMessage(apiKeys.join(\"\\n\"), \"\\n\");",
-                    "    log(apiKeys);",
-                    "}"),
-                description:
-                    "// You may also continue your Output code below",
-                singleton: false,
-                position: 5
-            }),
-            guide: () => ({
-                name: Words.reserved.guide,
-                entry: prose(
-                    "Any valid JavaScript code you write within the Shared Library or Input/Context/Output Modifier story cards will be executed from top to bottom; Live Script Interface v2 closely emulates AI Dungeon's native scripting environment, even if you aren't the owner of the original scenario. Furthermore, I've provided full access to the Auto-Cards scripting API. Please note that disabling LSIv2 via the \"Configure Auto-Cards\" story card will reset your LSIv2 adventure scripts!",
-                    "",
-                    "If you aren't familiar with scripting in AI Dungeon, please refer to the official guidebook page:",
-                    "https://help.aidungeon.com/scripting",
-                    "",
-                    "I've included an example script with the four aforementioned code cards, to help showcase some of my fancy schmancy Auto-Cards API functions. Take a look, try some of my example commands, inspect the Console Log, and so on... It's a ton of fun! ❤️",
-                    "",
-                    "If you ever run out of space in your Library, Input, Context, or Output code cards, simply duplicate whichever one(s) you need and then perform an in-game turn before writing any more code. (emphasis on \"before\") Doing so will signal LSIv2 to convert your duplicated code card(s) into additional auxiliary versions.",
-                    "",
-                    "Auxiliary code cards are numbered, and any code written within will be appended in sequential order. For example:",
-                    "// Shared Library (entry)",
-                    "// Shared Library (notes)",
-                    "// Shared Library 2 (entry)",
-                    "// Shared Library 2 (notes)",
-                    "// Shared Library 3 (entry)",
-                    "// Shared Library 3 (notes)",
-                    "// Input Modifier (entry)",
-                    "// Input Modifier (notes)",
-                    "// Input Modifier 2 (entry)",
-                    "// Input Modifier 2 (notes)",
-                    "// And so on..."),
-                description:
-                    "",
-                singleton: true,
-                position: 0
-            }),
-            state: () => ({
-                name: Words.reserved.state,
-                entry:
-                    "Your adventure's full state object is displayed in the Notes section below.",
-                description:
-                    "",
-                singleton: true,
-                position: 6
-            }),
-            log: () => ({
-                name: Words.reserved.log,
-                entry:
-                    "Please refer to the Notes section below to view the full log history for LSIv2. Console log entries are ordered from most recent to oldest. LSIv2 error messages will be recorded here, alongside the outputs of log and console.log function calls within your adventure scripts.",
-                description:
-                    "",
-                singleton: true,
-                position: 1
-            })
-        });
-        const cache = {};
-        const templates = new Proxy({}, {
-            get(_, key) {
-                return cache[key] ??= O.f(factories[key]());
-            }
-        });
-        if (AC.config.LSIv2 !== null) {
-            switch(HOOK) {
-            case "input": {
-                // AutoCards was called within the input modifier
-                const [libraryCards, inputCards, logCard] = collectCards(
-                    templates.library,
-                    templates.input,
-                    templates.log
-                );
-                const [error, newText] = isolateLSIv2(parseCode(libraryCards, inputCards), callbackLog(logCard), LSI_DOMAIN);
-                handleError(logCard, error);
-                if (hadError()) {
-                    CODOMAIN.initialize(getStoryError());
-                    AC.signal.upstreamError = "\n";
-                } else {
-                    CODOMAIN.initialize(newText);
-                }
-                break; }
-            case "context": {
-                // AutoCards was called within the context modifier
-                const [libraryCards, contextCards, logCard] = collectCards(
-                    templates.library,
-                    templates.context,
-                    templates.log,
-                    templates.input
-                );
-                if (hadError()) {
-                    endContextLSI(LSI_DOMAIN);
-                    break;
-                }
-                const [error, ...newCodomain] = (([error, newText, newStop]) => [error, newText, (newStop === true)])(
-                    isolateLSIv2(parseCode(libraryCards, contextCards), callbackLog(logCard), LSI_DOMAIN[0], LSI_DOMAIN[1])
-                );
-                handleError(logCard, error);
-                endContextLSI(newCodomain);
-                function endContextLSI(newCodomain) {
-                    CODOMAIN.initialize(newCodomain);
-                    if (!newCodomain[1]) {
-                        return;
-                    }
-                    const [guideCard, stateCard] = collectCards(
-                        templates.guide,
-                        templates.state,
-                        templates.output
-                    );
-                    AC.message.pending = [];
-                    concludeLSI(guideCard, stateCard, logCard);
-                    return;
-                }
-                break; }
-            case "output": {
-                // AutoCards was called within the output modifier
-                const [libraryCards, outputCards, guideCard, stateCard, logCard] = collectCards(
-                    templates.library,
-                    templates.output,
-                    templates.guide,
-                    templates.state,
-                    templates.log
-                );
-                if (hadError()) {
-                    endOutputLSI(true, LSI_DOMAIN);
-                    break;
-                }
-                const [error, newText] = isolateLSIv2(parseCode(libraryCards, outputCards), callbackLog(logCard), LSI_DOMAIN);
-                handleError(logCard, error);
-                endOutputLSI(hadError(), newText);
-                function endOutputLSI(displayError, newText) {
-                    if (displayError) {
-                        if (AC.signal.upstreamError === "\n") {
-                            CODOMAIN.initialize("\n");
-                        } else {
-                            CODOMAIN.initialize(getStoryError() + "\n");
-                        }
-                        AC.message.pending = [];
-                    } else {
-                        CODOMAIN.initialize(newText);
-                    }
-                    concludeLSI(guideCard, stateCard, logCard);
-                    return;
-                }
-                break; }
-            case "initialize": {
-                collectAll();
-                logToCard(Internal.getCard(card => (card.title === templates.log.name)), "LSIv2 startup -> Success!");
-                CODOMAIN.initialize(null);
-                break; }
-            }
-            AC.config.LSIv2 = true;
-            function parseCode(...args) {
-                return (args
-                    .flatMap(cardset => [cardset.primary, ...cardset.auxiliaries])
-                    .flatMap(card => [card.entry, card.description])
-                    .join("\n")
-                );
-            }
-            function callbackLog(logCard) {
-                return function(...args) {
-                    logToCard(logCard, ...args);
-                    return;
-                }
-            }
-            function handleError(logCard, error) {
-                if (!error) {
-                    return;
-                }
-                O.f(error);
-                AC.signal.upstreamError = (
-                    "LSIv2 encountered an error during the on" + HOOK[0].toUpperCase() + HOOK.slice(1) + " hook"
-                );
-                if (error.message) {
-                    AC.signal.upstreamError += ":\n";
-                    if (error.stack) {
-                        const stackMatch = error.stack.match(/AutoCards[\s\S]*?:\s*(\d+)\s*:\s*(\d+)/i);
-                        if (stackMatch) {
-                            AC.signal.upstreamError += (
-                                (error.name ?? "Error") + ": " + error.message + "\n" +
-                                "(line #" + stackMatch[1] + " column #" + stackMatch[2] + ")"
-                            );
-                        } else {
-                            AC.signal.upstreamError += error.stack;
-                        }
-                    } else {
-                        AC.signal.upstreamError += (error.name ?? "Error") + ": " + error.message;
-                    }
-                    AC.signal.upstreamError = cleanSpaces(AC.signal.upstreamError.trimEnd());
-                }
-                logToCard(logCard, AC.signal.upstreamError);
-                aidEmitToast(aidFormatToast("EC", "ERR", AC.signal.upstreamError));
-                return;
-            }
-            function hadError() {
-                return (AC.signal.upstreamError !== "");
-            }
-            function getStoryError() {
-                return getPrecedingNewlines() + ">>>\n" + AC.signal.upstreamError + "\n<<<\n";
-            }
-            function concludeLSI(guideCard, stateCard, logCard) {
-                AC.signal.upstreamError = "";
-                guideCard.description = templates.guide.description;
-                guideCard.entry = templates.guide.entry;
-                stateCard.entry = templates.state.entry;
-                logCard.entry = templates.log.entry;
-                postMessages();
-                const simpleState = {...state};
-                delete simpleState.LSIv2;
-                stateCard.description = limitString(stringifyObject(simpleState).trim(), 999999).trimEnd();
-                return;
-            }
-        } else {
-            const cardsets = collectAll();
-            for (const cardset of cardsets) {
-                if ("primary" in cardset) {
-                    killCard(cardset.primary);
-                    for (const card of cardset.auxiliaries) {
-                        killCard(card);
-                    }
-                } else {
-                    killCard(cardset);
-                }
-                function killCard(card) {
-                    unbanTitle(card.title);
-                    eraseCard(card);
-                }
-            }
-            AC.signal.upstreamError = "";
-            CODOMAIN.initialize(LSI_DOMAIN);
-        }
-        // This measure ensures the Auto-Cards external API is equally available from within the inner scope of LSIv2
-        // As before, call with AutoCards().API.nameOfFunction(yourArguments);
-        deepMerge(AC, state.LSIv2);
-        delete state.LSIv2;
-        function deepMerge(target, source) {
-            for (const key in source) {
-                if (!source.hasOwnProperty(key)) {
-                    continue;
-                } else if (
-                    (typeof source[key] === "object")
-                    && (source[key] !== null)
-                    && !Array.isArray(source[key])
-                    && (typeof target[key] === "object")
-                    && (target[key] !== null)
-                    && (key !== "workpiece")
-                    && (key !== "associations")
-                ) {
-                    // Recursively merge static objects
-                    deepMerge(target[key], source[key]);
-                } else {
-                    // Directly replace values
-                    target[key] = source[key];
-                }
-            }
-            return;
-        }
-        function collectAll() {
-            return collectCards(...Object.keys(factories).map(key => templates[key]));
-        }
-        // collectCards constructs, validates, repairs, retrieves, and organizes all LSIv2 script cards associated with the given arguments by iterating over the storyCards array only once! Returned elements are easily handled via array destructuring assignment
-        function collectCards(...args) {
-            // args: [{name: string, entry: string, description: string, singleton: boolean, position: integer}]
-            const collections = O.f(args.map(({name, entry, description, singleton, position}) => {
-                const collection = {
-                    template: O.f({
-                        type: AC.config.defaultCardType,
-                        title: name,
-                        keys: name,
-                        entry,
-                        description
-                    }),
-                    singleton,
-                    position,
-                    primary: null,
-                    excess: [],
-                };
-                if (!singleton) {
-                    collection.auxiliaries = [];
-                    collection.occupied = new Set([0, 1]);
-                }
-                return O.s(collection);
-            }));
-            for (const card of storyCards) {
-                O.s(card);
-                for (const collection of collections) {
-                    if (
-                        !card.title.toLowerCase().includes(collection.template.title.toLowerCase())
-                        && !card.keys.toLowerCase().includes(collection.template.title.toLowerCase())
-                    ) {
-                        // No match, swipe left
-                        continue;
-                    }
-                    if (collection.singleton) {
-                        setPrimary();
-                        break;
-                    }
-                    const [extensionA, extensionB] = [card.title, card.keys].map(name => {
-                        const extensionMatch = name.replace(/[^a-zA-Z0-9]/g, "").match(/\d+$/);
-                        if (extensionMatch) {
-                            return parseInt(extensionMatch[0], 10);
-                        } else {
-                            return -1;
-                        }
-                    });
-                    if (-1 < extensionA) {
-                        if (-1 < extensionB) {
-                            if (collection.occupied.has(extensionA)) {
-                                setAuxiliary(extensionB);
-                            } else {
-                                setAuxiliary(extensionA, true);
-                            }
-                        } else {
-                            setAuxiliary(extensionA);
-                        }
-                    } else if (-1 < extensionB) {
-                        setAuxiliary(extensionB);
-                    } else {
-                        setPrimary();
-                    }
-                    function setAuxiliary(extension, preChecked = false) {
-                        if (preChecked || !collection.occupied.has(extension)) {
-                            addAuxiliary(card, collection, extension);
-                        } else {
-                            card.title = card.keys = collection.template.title;
-                            collection.excess.push(card);
-                        }
-                        return;
-                    }
-                    function setPrimary() {
-                        card.title = card.keys = collection.template.title;
-                        if (collection.primary === null) {
-                            collection.primary = card;
-                        } else {
-                            collection.excess.push(card);
-                        }
-                        return;
-                    }
-                    break;
-                }
-            }
-            for (const collection of collections) {
-                banTitle(collection.template.title);
-                if (collection.singleton) {
-                    if (collection.primary === null) {
-                        constructPrimary();
-                    } else if (hasExs()) {
-                        for (const card of collection.excess) {
-                            eraseCard(card);
-                        }
-                    }
-                    continue;
-                } else if (collection.primary === null) {
-                    if (hasExs()) {
-                        collection.primary = collection.excess.shift();
-                        if (hasExs() || hasAux()) {
-                            applyComment(collection.primary);
-                        } else {
-                            collection.primary.entry = collection.template.entry;
-                            collection.primary.description = collection.template.description;
-                            continue;
-                        }
-                    } else {
-                        constructPrimary();
-                        if (hasAux()) {
-                            applyComment(collection.primary);
-                        } else {
-                            continue;
-                        }
-                    }
-                }
-                if (hasExs()) {
-                    for (const card of collection.excess) {
-                        let extension = 2;
-                        while (collection.occupied.has(extension)) {
-                            extension++;
-                        }
-                        applyComment(card);
-                        addAuxiliary(card, collection, extension);
-                    }
-                }
-                if (hasAux()) {
-                    collection.auxiliaries.sort((a, b) => {
-                        return a.extension - b.extension;
-                    });
-                }
-                function hasExs() {
-                    return (0 < collection.excess.length);
-                }
-                function hasAux() {
-                    return (0 < collection.auxiliaries.length);
-                }
-                function applyComment(card) {
-                    card.entry = card.description = "// You may continue writing your code here";
-                    return;
-                }
-                function constructPrimary() {
-                    collection.primary = constructCard(collection.template, newCardIndex());
-                    // I like my LSIv2 cards to display in the proper order once initialized uwu
-                    const templateKeys = Object.keys(factories);
-                    const cards = templateKeys.map(key => O.f({
-                        card: Internal.getCard(card => (card.title === templates[key].name)),
-                        position: templates[key].position
-                    })).filter(pair => (pair.card !== null));
-                    if (cards.length < templateKeys.length) {
-                        return;
-                    }
-                    const fullCardset = cards.sort((a, b) => (a.position - b.position)).map(pair => pair.card);
-                    for (const card of fullCardset) {
-                        eraseCard(card);
-                        card.title = card.keys;
-                    }
-                    storyCards.splice(newCardIndex(), 0, ...fullCardset);
-                    return;
-                }
-            }
-            function addAuxiliary(card, collection, extension) {
-                collection.occupied.add(extension);
-                card.title = card.keys = collection.template.title + " " + extension;
-                collection.auxiliaries.push({card, extension});
-                return;
-            }
-            return O.f(collections.map(({singleton, primary, auxiliaries}) => {
-                if (singleton) {
-                    return primary;
-                } else {
-                    return O.f({primary, auxiliaries: O.f(auxiliaries.map(({card}) => card))});
-                }
-            }));
-        }
-    } 
-    else {
+    } else {
         // Auto-Cards main lifecycle dispatcher
         // "text" represents the original text which was present before any scripts were executed
         // "TEXT" represents the script-modified version of "text" which AutoCards was called with
@@ -4449,7 +3852,6 @@ description: {1 concise sentence narrative summary}
                     Object.assign(oldConfig, AC.config);
                     Object.assign(AC.config, getDefaultConfig());
                     AC.config.deleteAllAutoCards = oldConfig.deleteAllAutoCards;
-                    AC.config.LSIv2 = oldConfig.LSIv2;
                     AC.config.defaultCardType = oldConfig.defaultCardType;
                     AC.database.titles.banned = getDefaultConfigBans();
                     configureCard.description = getConfigureCardDescription();
@@ -4641,22 +4043,6 @@ description: {1 concise sentence narrative summary}
                         notify("Common entities and real-world places will be filtered from background auto-generation");
                     } else {
                         notify("Common entities and real-world places may now be automatically detected during gameplay");
-                    }
-                }
-                cfg = settings.uselivescriptinterfacev2;
-                if (typeof cfg === "boolean") {
-                    if (AC.config.LSIv2 === null) {
-                        if (cfg) {
-                            AC.config.LSIv2 = true;
-                            state.LSIv2 = AC;
-                            AutoCards("initialize");
-                            notify("Live Script Interface v2 is now embedded within your adventure!");
-                        }
-                    } else {
-                        if (!cfg) {
-                            AC.config.LSIv2 = null;
-                            notify("Live Script Interface v2 has been removed from your adventure");
-                        }
                     }
                 }
                 if (parseConfig("trimcardphrasefrag", "boolean", "trimPhraseFragCards")) { 
@@ -6743,7 +6129,6 @@ description: {1 concise sentence narrative summary}
                 "- Optional in-game commands to manually direct the card generation process",
                 "- Free and open source for anyone to use within their own projects",
                 "- Compatible with other scripts and includes an external API",
-                "- Optional in-game scripting interface (LSIv2)",
                 "",
                 Words.delimiter,
                 "",
@@ -6792,9 +6177,6 @@ description: {1 concise sentence narrative summary}
                 "",
                 "> Minimum turns age for title detection:",
                 "How many actions back the script looks when parsing recent titles from your story",
-                "",
-                "> Use Live Script Interface v2:",
-                "Enables LSIv2 for extra scripting magic and advanced control via arbitrary code execution",
                 "",
                 "> Log debug data in a separate card:",
                 "Shows a debug card if set to true",
@@ -7963,8 +7345,6 @@ description: {1 concise sentence narrative summary}
             manualBypassTitleFilters: check(DEFAULT_MANUAL_BYPASS_TITLE_FILTERS, true),
             // Filter common entities from background auto-detection?
             filterCommonEntities: check(DEFAULT_FILTER_COMMON_ENTITIES, true),
-            // Is Live Script Interface v2 enabled?
-            LSIv2: (DEFAULT_DO_LSI_V2 === true) ? true : null,
 
             // Card cleanup
             trimPhraseFragCards: check(DEFAULT_EC_TRIM_PHRASE_FRAG_CARDS, true),
@@ -8157,7 +7537,6 @@ description: {1 concise sentence narrative summary}
             "> Minimum turns age for title detection: " + AC.config.minimumLookBackDistance,
             "> Manual commands bypass title filters: " + AC.config.manualBypassTitleFilters,
             "> Filter common entities from auto-detection: " + AC.config.filterCommonEntities,
-            "> Use Live Script Interface v2: " + (AC.config.LSIv2 !== null),
             "> Trim story phrase frag: " + AC.config.trimPhraseFragStory,
             "> Trim story quote frag: " + AC.config.trimDelimiterFragStory,
             "> Strip story asterisks: " + AC.config.stripAsterisksStory,
@@ -9185,9 +8564,7 @@ description: {1 concise sentence narrative summary}
             deactivateOCTaskCard();
         }
         endTurn();
-        if (AC.config.LSIv2 === null) {
-            postMessages();
-        }
+        postMessages();
         return;
     }
     function endTurn() {
@@ -10288,7 +9665,6 @@ description: {1 concise sentence narrative summary}
         }
     }
     const [stopPackaged, lastCall] = (function() {
-        // Tbh I don't know why I even bothered going through the trouble of implementing "stop" within LSIv2
         switch(HOOK) {
         case "context": {
             const haltStatus = [];
@@ -10298,25 +9674,20 @@ description: {1 concise sentence narrative summary}
             } else {
                 haltStatus.push(false, STOP);
             }
-            if ((AC.config.LSIv2 !== false) && (haltStatus[1] === true)) {
+            if (haltStatus[1] === true) {
                 // AutoCards will return [text, (stop === true)] onContext
                 // The onOutput lifecycle hook will not be executed during this turn
                 concludeEmergency();
             }
             return haltStatus; }
         case "output": {
-            // AC.config.LSIv2 being either true or null implies (lastCall === true)
-            return [null, AC.config.LSIv2 ?? true]; }
+            return [null, true]; }
         default: {
             return [null, null]; }
         }
     })();
     // Repackage AC to propagate its state forward in time
-    if (state.LSIv2) {
-        // Facilitates recursive calls of AutoCards
-        // The Auto-Cards external API is accessible through the LSIv2 scope
-        state.LSIv2 = AC;
-    } else {
+    {
         const memoryOverflow = (38000 < (JSON.stringify(state).length + JSON.stringify(AC).length));
         if (memoryOverflow) {
             // Memory overflow is imminent
@@ -10481,8 +9852,6 @@ description: {1 concise sentence narrative summary}
         if (typeof globalThis.AID?.register === "function") globalThis.AID.register(_ecm);
     } catch (_) {}
 }
-function isolateLSIv2(code, log, text, stop) { const console = Object.freeze({log}); try { eval(code); return [null, text, stop]; } catch (error) { return [error, text, stop]; } }
-
 // Your other library scripts go here
 
 
