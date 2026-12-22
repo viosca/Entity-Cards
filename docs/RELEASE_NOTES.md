@@ -85,9 +85,10 @@ v3.1.0 — Shell FD Redirections, Generic CSCP InteropPort & EC::<OP> Toasts
 
 ### Update Body
 ```markdown
-• Added shell FD redirections (`0>null`, `>toast`, `>llm`, `>-toast`, `>+action`, `2>null`) across all `/ec` and `/ac` commands.
-• Added generic CSCP `InteropPort` (`HandoverGuard` + `cscp-interop`) for `turnHold` and `foreignPatterns` coordination with 3rd-party scripts (`NEMESIS`, `STATS`, etc.).
-• Added structured `EC::<OP>` toast protocol via shared `state._aid_toast_turn` for QoL Tool filtering.
+• Added shared `AIDStdio` (`FD 0–4`: `0>null`, `>toast(actor)`, `>llm`, `>-toast`, `>+action`, `2>null`, `>>card`, `4>card`) across all `/ec` and `/ac` commands.
+• Added Multiplayer `playerCardMode` (`readonly` | `memories-only` | `full`) across 6 generation/update boundaries plus player metadata brace stashing.
+• Extracted `LSIv2` into standalone `aid-lsi` so `Entity Cards` remains `eval()`-free while preserving full in-game Story Card scripting in its own slot.
+• Added generic CSCP `InteropPort` (`HandoverGuard` + `cscp-interop`) with Dec 20 ecosystem guards (`Neme.sys v2`, `Mundus`, `Stats`, `Return by Death`, `Inner Self v4` / `Animus v2`) and structured `EC::<OP>` toasts.
 ```
 
 ---
@@ -97,9 +98,10 @@ v3.1.0 — Shell FD Redirections, Generic CSCP InteropPort & EC::<OP> Toasts
 📇 **Entity Cards (NER) v3.1.0 Released**
 
 **What's New:**
-• **Shell FD Redirections (`0>`, `>`, `2>`):** Route any `/ec` or `/ac` command using `0>null`, `>toast`, `>llm`, `>-toast`, `>+action`, or `2>null` (bundled `AID-Getopt v1.2.1` — no extra slot needed).
-• **Generic CSCP `InteropPort`:** Decoupled `HandoverGuard` + `cscp-interop` coordination for `turnHold` and `foreignPatterns` with 3rd-party modules (`NEMESIS`, `STATS`, etc.).
-• **Structured `EC::<OP>` Toasts:** Shared `state._aid_toast_turn` toast emission for clean multi-script notifications and QoL Tool filtering.
+• **Shared `AIDStdio` (`FD 0–4`):** Route `/ec` and `/ac` commands with `0>null`, `>toast(actor)`, `>llm`, `>-toast`, `>+action`, `2>null`, `>>card`, or `4>card`.
+• **Multiplayer `playerCardMode` (`AIDMp`):** Protects player-maintained Story Cards (`readonly` | `memories-only` | `full`) with actor-scoped toasts.
+• **Standalone `LSIv2` Extraction:** `LSIv2` moved to its own `aid-lsi` slot (<https://github.com/viosca/aid-lsi>), keeping `Entity Cards` `eval()`-free.
+• **Generic CSCP `InteropPort` & Dec 20 Guards:** Coexists cleanly with `Inner Entity`, `AID-Modules`, and 3rd-party modules (`BONDS`, `Neme.sys v2`, `Mundus`, `STATS`, `Return by Death`).
 
 🔗 **AI Dungeon:** <https://play.aidungeon.com/scenario/05_w3s9zrrvt>
 🔗 **GitHub:** <https://github.com/viosca/Entity-Cards>
@@ -110,7 +112,7 @@ v3.1.0 — Shell FD Redirections, Generic CSCP InteropPort & EC::<OP> Toasts
 📇 **Quick Note on Entity Cards & Optimized Context (OC):**
 **Entity Cards** has been **Optimized Context / prompt-cache friendly since `v3.0.0`**!
 • Card generation prompts run through an isolated `SysTask` card (`type: "SysTask"`) that clears itself when idle, leaving `AI Instructions` and `Plot Essentials` untouched on normal turns so your prefix KV cache stays intact.
-• Pair with **Inner Entity (`v3.2.0`)** + **AID-Modules (`v1.2.1`)** for full OC-friendly lore + NPC minds.
+• Pair with **Inner Entity (`v3.2.0`)** + **AID-Modules (`v1.3.0`)** for full OC-friendly lore + NPC minds.
 
 🔗 **AI Dungeon:** <https://play.aidungeon.com/scenario/05_w3s9zrrvt>
 🔗 **GitHub:** <https://github.com/viosca/Entity-Cards>
@@ -122,7 +124,7 @@ v3.1.0 — Shell FD Redirections, Generic CSCP InteropPort & EC::<OP> Toasts
 
 ### Reddit Title
 ```text
-[Release] Entity Cards (NER) v3.1.0 — Shell FD Redirections, Generic CSCP InteropPort & Structured Toasts
+[Release] Entity Cards (NER) v3.1.0 — Shared FD 0–4 Redirections, Multiplayer Player-Card Modes & Standalone LSIv2
 ```
 
 ### Reddit Body
@@ -130,9 +132,10 @@ v3.1.0 — Shell FD Redirections, Generic CSCP InteropPort & EC::<OP> Toasts
 **Entity Cards (NER) v3.1.0** is now live!
 
 ### What's New
-* **Shell FD Redirections (`aid-getopt v1.2.1` bundled):** Use `0>null`, `>toast`, `>llm`, `>-toast`, `>+action`, and `2>null` on any `/ec` or `/ac` command.
-* **Generic CSCP `InteropPort` (`HandoverGuard` + `cscp-interop`):** Cleanly respects `turnHold` and `foreignPatterns` advertised by 3rd-party scripts (`NEMESIS`, `STATS`, etc.) without hardcoding module names.
-* **Structured `EC::<OP>` Toasts:** Emits structured `EC::<OP>` notifications via shared `state._aid_toast_turn` so multiple scripts don't overwrite each other's toasts.
+* **Shared `AIDStdio` (`FD 0–4`):** Use `0>null`, `>toast(actor)`, `>llm`, `>-toast`, `>+action`, `2>null`, `>>card`, and `4>card` on any `/ec` or `/ac` command.
+* **Multiplayer `playerCardMode` (`AIDMp`):** Supports `readonly`, `memories-only`, and `full` modes across 6 generation/update boundaries so scripts don't overwrite player-owned cards.
+* **Standalone `LSIv2` (`aid-lsi`):** Extracted `LSIv2` into a dedicated standalone slot (https://github.com/viosca/aid-lsi), keeping `Entity Cards` completely `eval()`-free.
+* **Generic CSCP `InteropPort` & Structured `EC::<OP>` Toasts:** Respects `turnHold` and `foreignPatterns` with Dec 20 ecosystem guards (`BONDS`, `Neme.sys v2`, `Mundus`, `STATS`, `Return by Death`).
 
 🔗 **GitHub (MIT, unminified):** https://github.com/viosca/Entity-Cards
 ```
