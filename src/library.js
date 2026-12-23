@@ -8,8 +8,8 @@
 //
 //                        Entity Cards (Ver.3_1_0)
 //
-//   Build Generation: 2026-12-21 04:13:16 UTC
-//   Git Commit:       8d003a9
+//   Build Generation: 2026-12-23 07:32:03 UTC
+//   Git Commit:       c11e975
 //   Submodules:       AID-Getopt: 14635c6
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2026-12-21 04:13:16 UTC
+- Build Generation: 2026-12-23 07:32:03 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -39,8 +39,8 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 */
 
 var EC_BUILD_VERSION = "3.1.0";
-var EC_BUILD_TIMESTAMP = "2026-12-21 04:13:16 UTC";
-var EC_BUILD_GIT_HASH = "8d003a9";
+var EC_BUILD_TIMESTAMP = "2026-12-23 07:32:03 UTC";
+var EC_BUILD_GIT_HASH = "c11e975";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -1478,8 +1478,8 @@ registerECInteropAdapter({
 // BEGIN BUNDLED AID-STDIO
 // ============================================================================
 var AID_STDIO_VERSION = "1.0.0";
-var AID_STDIO_GIT_HASH = "a6537b5";
-var AID_STDIO_TIMESTAMP = "2026-12-21 04:13:14 UTC";
+var AID_STDIO_GIT_HASH = "1a6c021";
+var AID_STDIO_TIMESTAMP = "2026-12-22 08:12:27 UTC";
 
 /**
  * AID-MP — Multiplayer Roster Discovery & Target Resolution for AI Dungeon
@@ -2968,6 +2968,10 @@ function AutoCards(inHook, inText, inStop) {
 
     // Filter common entities (real-world cities, countries, planets) from background auto-detection?
     let DEFAULT_FILTER_COMMON_ENTITIES = true
+    // (true or false)
+
+    // Filter possessive place/establishment phrases from background auto-detection?
+    let DEFAULT_FILTER_POSSESSIVE_PLACES = true
     // (true or false)
 
 
@@ -5273,6 +5277,9 @@ description: {1 concise sentence narrative summary}
                         notify("Common entities and real-world places may now be automatically detected during gameplay");
                     }
                 }
+                if (parseConfig("filterpossessiveplacesfromautodetection", "boolean", "filterPossessivePlaces")) {
+                    notify("Possessive place/establishment filtering: \"" + cfg + "\"");
+                }
                 if (parseConfig("trimcardphrasefrag", "boolean", "trimPhraseFragCards")) { 
                     notify("Trimming story card phrase frag: \"" + cfg + "\"");
                 }
@@ -5712,7 +5719,33 @@ description: {1 concise sentence narrative summary}
                             uniqueTitles.forEach(title => banTitle(title));
                         } else {
                             // Schedule new titles for later insertion within the candidates database
+                            const isPossessivePlaceCandidate = (cand, actText) => {
+                                if (!AC.config.filterPossessivePlaces || !cand || !actText) return false;
+                                const venueWordRx = /^(?:tavern|inn|shop|store|market|guild|clinic|academy|school|castle|fortress|palace|tower|temple|church|shrine|hall|chamber|room|office|house|manor|estate|warehouse|workshop|forge|bakery|apothecary|library|archive|dock|pier|gate)$/i;
+                                const esc = String(cand).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+                                if (/(?:'s|\u2019s)\s+(?:[a-z0-9'-]+\s+){0,2}(?:tavern|inn|shop|store|market|guild|clinic|academy|school|castle|fortress|palace|tower|temple|church|shrine|hall|chamber|room|office|house|manor|estate|warehouse|workshop|forge|bakery|apothecary|library|archive|dock|pier|gate)\b/i.test(cand)) {
+                                    return true;
+                                }
+                                const allMentions = [...String(actText).matchAll(new RegExp(`\\b${esc}\\b`, "gi"))];
+                                if (allMentions.length === 0) {
+                                    // formatTitle strips "'s" (e.g. "Garrick's Tavern" -> "Garrick Tavern")
+                                    const parts = String(cand).trim().split(/\s+/);
+                                    if (parts.length >= 2 && venueWordRx.test(parts[parts.length - 1])) {
+                                        const escFirst = parts[0].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+                                        const escRest = parts.slice(1).map(p => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+");
+                                        if (new RegExp(`\\b${escFirst}(?:'s|\\u2019s)\\s+${escRest}\\b`, "i").test(actText)) {
+                                            return true;
+                                        }
+                                    }
+                                    return false;
+                                }
+                                const venueRx = /^\s*(?:'s|\u2019s)\s+(?:[a-z0-9'-]+\s+){0,2}(?:tavern|inn|shop|store|market|guild|clinic|academy|school|castle|fortress|palace|tower|temple|church|shrine|hall|chamber|room|office|house|manor|estate|warehouse|workshop|forge|bakery|apothecary|library|archive|dock|pier|gate)\b/i;
+                                return allMentions.every(m => venueRx.test(String(actText).slice(m.index + m[0].length)));
+                            };
                             for (const title of uniqueTitles) {
+                                if (isPossessivePlaceCandidate(title, action?.text)) {
+                                    continue;
+                                }
                                 const pendingHashKey = title.toLowerCase();
                                 if (pendingCandidates.has(pendingHashKey)) {
                                     // Consolidate pending candidates with matching titles but different turns
@@ -8600,6 +8633,8 @@ description: {1 concise sentence narrative summary}
             manualBypassTitleFilters: check(DEFAULT_MANUAL_BYPASS_TITLE_FILTERS, true),
             // Filter common entities from background auto-detection?
             filterCommonEntities: check(DEFAULT_FILTER_COMMON_ENTITIES, true),
+            // Filter possessive place/establishment phrases from background auto-detection?
+            filterPossessivePlaces: check(DEFAULT_FILTER_POSSESSIVE_PLACES, true),
 
             // Card cleanup
             trimPhraseFragCards: check(DEFAULT_EC_TRIM_PHRASE_FRAG_CARDS, true),
@@ -8817,6 +8852,7 @@ description: {1 concise sentence narrative summary}
             "> Minimum turns age for title detection: " + AC.config.minimumLookBackDistance,
             "> Manual commands bypass title filters: " + AC.config.manualBypassTitleFilters,
             "> Filter common entities from auto-detection: " + AC.config.filterCommonEntities,
+            "> Filter possessive places from auto-detection: " + AC.config.filterPossessivePlaces,
             "> Trim story phrase frag: " + AC.config.trimPhraseFragStory,
             "> Trim story quote frag: " + AC.config.trimDelimiterFragStory,
             "> Strip story asterisks: " + AC.config.stripAsterisksStory,
@@ -9190,6 +9226,33 @@ description: {1 concise sentence narrative summary}
     // {type: "", title: "", keys: "", entry: "", description: ""}
     // Returns a reference to the newly constructed card
     function constructCard(templateCard, insertionIndex = 0) {
+        let finalKeys = templateCard.keys;
+        if (
+            templateCard.type !== SYS_CONFIG_TYPE
+            && templateCard.type !== SYS_TASK_TYPE
+            && typeof finalKeys === "string"
+        ) {
+            const usedKeys = new Set();
+            for (const c of storyCards) {
+                if (!c || typeof c !== "object") continue;
+                if (c.type === SYS_CONFIG_TYPE || c.type === SYS_TASK_TYPE) continue;
+                for (const k of String(c.keys || "").split(",")) {
+                    const kl = k.trim().toLowerCase();
+                    if (kl) usedKeys.add(kl);
+                }
+            }
+            const rawParts = finalKeys.split(",").map(k => k.trim()).filter(Boolean);
+            const deduped = [];
+            const seenLocal = new Set();
+            for (const k of rawParts) {
+                const kl = k.toLowerCase();
+                if (!seenLocal.has(kl) && !usedKeys.has(kl)) {
+                    seenLocal.add(kl);
+                    deduped.push(k);
+                }
+            }
+            finalKeys = deduped.length > 0 ? deduped.join(",") : String(templateCard.title || finalKeys).trim();
+        }
         addStoryCard("%@%");
         for (const [index, card] of storyCards.entries()) {
             if (card.title !== "%@%" && card.keys !== "%@%") {
@@ -9197,7 +9260,7 @@ description: {1 concise sentence narrative summary}
             }
             card.type = templateCard.type;
             card.title = templateCard.title;
-            card.keys = templateCard.keys;
+            card.keys = finalKeys;
             card.entry = templateCard.entry;
             card.description = templateCard.description;
             if (index !== insertionIndex) {

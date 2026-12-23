@@ -1,11 +1,11 @@
 # Entity-Cards (EC) — Test Results
 
 - **Status:** PASS
-- **Timestamp:** `2026-12-21T04:29:04.436Z` (started `2026-12-21T04:26:17.947Z`)
-- **Version:** `v3.1.0` | **Branch:** `feat/aid-stdio-mp` | **Git:** `d0016d3`
-- **Build:** 2026-12-21 04:13:16 UTC
-- **Runtime:** Entity Cards Ver.3.1.0 (git: 8d003a9, built: 2026-12-21 04:13:16 UTC) | Parser: AID-Getopt v1.2.1 (bc7b348) [2026-12-15 17:40:46 UTC]
-- **Draft Testbed:** Scenario `j-Ag9vw1pc-0` / Adventure `hymdSlenIW3E`
+- **Timestamp:** `2026-12-23T07:35:56.466Z` (started `2026-12-23T07:34:43.501Z`)
+- **Version:** `v3.1.0` | **Branch:** `feat/v4-0-6-hardening` | **Git:** `c11e975`
+- **Build:** 2026-12-23 07:32:03 UTC
+- **Runtime:** Entity Cards Ver.3.1.0 (git: c11e975, built: 2026-12-23 07:32:03 UTC) | Parser: AID-Getopt v1.2.1 (bc7b348) [2026-12-15 17:40:46 UTC]
+- **Draft Testbed:** Scenario `j-Ag9vw1pc-0` / Adventure `DSB2enSSBL3K`
 
 ## Unit Suites
 - test_aid_getopt.js

@@ -574,6 +574,80 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     console.log("   ✔ Test 13 passed: Manual trigger mode (--manual), /ec --scan, /ec --next, and --auto verified");
 }
 
+// =========================================================================
+// Test 14: Possessive-place guard & constructCard trigger-key deduplication
+// =========================================================================
+{
+    const { sandbox, callHook } = createEnv();
+    sandbox.info.maxChars = 16000;
+    sandbox.history = [{ text: "You step onto the quiet cobblestones.", type: "story" }];
+    callHook("input", "/ec --on");
+    callHook("output", "");
+    callHook("context", "Init", false);
+    const AC = sandbox.AutoCards();
+
+    assert.strictEqual(sandbox.state.AutoCards.config.filterPossessivePlaces, true,
+        "filterPossessivePlaces should default to true");
+
+    // Possessive place name must not be queued as a candidate
+    sandbox.state.AutoCards.generation.workpiece = {};
+    sandbox.state.AutoCards.generation.pending = [];
+    sandbox.state.AutoCards.database.titles.candidates = [];
+    sandbox.state.AutoCards.generation.cooldown = 0;
+
+    sandbox.history.push({ text: "You walk into Garrick's Tavern.", type: "continue" });
+    sandbox.history.push({ text: "The hearth inside Garrick's Tavern crackles.", type: "continue" });
+    sandbox.history.push({ text: "Lanterns sway above Garrick's Tavern.", type: "continue" });
+    for (let t = 5; t <= 9; t++) {
+        sandbox.history.push({ text: `Quiet moment ${t} by the cobblestones.`, type: "continue" });
+    }
+    sandbox.info.actionCount = 9;
+    callHook("context", "World Lore:\nRecent Story:\nQuiet moment 9 by the cobblestones.", false);
+
+    assert.strictEqual(sandbox.state.AutoCards.generation.pending.length, 0,
+        "Possessive place 'Garrick's Tavern' must not be queued as a candidate");
+    assert(!sandbox.state.AutoCards.generation.workpiece.title,
+        `Possessive place 'Garrick's Tavern' must not start generation, got: ${sandbox.state.AutoCards.generation.workpiece.title}`);
+    const possessiveCandidates = sandbox.state.AutoCards.database.titles.candidates.map(c => c[0]);
+    assert(!possessiveCandidates.includes("Garrick's Tavern") && !possessiveCandidates.includes("Garrick"),
+        `Possessive place 'Garrick's Tavern' must not enter candidates database, got: ${possessiveCandidates}`);
+
+    // A later non-possessive mention of 'Garrick' must be allowed
+    sandbox.history.push({ text: "You see Garrick wipe down the oak counter.", type: "continue" });
+    sandbox.history.push({ text: "The patrons watch Garrick nod toward the back room.", type: "continue" });
+    sandbox.history.push({ text: "Behind the bar, Garrick slides a brass key across the oak.", type: "continue" });
+    for (let t = 13; t <= 17; t++) {
+        sandbox.history.push({ text: `Quiet moment ${t} in the common room.`, type: "continue" });
+    }
+    sandbox.info.actionCount = 17;
+    callHook("context", "World Lore:\nRecent Story:\nQuiet moment 17 in the common room.", false);
+
+    const garrickWorkpiece = sandbox.state.AutoCards.generation.workpiece.title;
+    const garrickPending = sandbox.state.AutoCards.generation.pending.map(c => c.title);
+    const garrickCandidates = sandbox.state.AutoCards.database.titles.candidates.map(c => c[0]);
+    assert(garrickWorkpiece === "Garrick" || garrickPending.includes("Garrick") || garrickCandidates.includes("Garrick"),
+        `Expected 'Garrick' to be allowed in non-possessive actions, got workpiece=${garrickWorkpiece}, pending=${garrickPending}, candidates=${garrickCandidates}, lastParsed=${sandbox.state.AutoCards.database.titles.lastActionParsed}, banned=${sandbox.state.AutoCards.database.titles.banned}`);
+
+    // constructCard trigger-key deduplication
+    const elena = AC.API.buildCard("Elena", "A scout.", "character", "elena, vanguard, scout");
+    assert(elena && elena.keys.includes("vanguard"), "First card should keep all keys");
+
+    const marcus = AC.API.buildCard("Marcus", "A captain.", "character", "marcus, vanguard, scout");
+    assert.strictEqual(marcus.keys, "marcus",
+        `Expected colliding keys to be stripped leaving 'marcus', got: ${marcus.keys}`);
+
+    const shadow = AC.API.buildCard("Shadow", "A phantom.", "character", "vanguard, scout");
+    assert.strictEqual(shadow.keys, "Shadow",
+        `Expected all-colliding keys to fall back to title 'Shadow', got: ${shadow.keys}`);
+
+    // System cards (SysConfig / SysTask) must remain untouched by key deduplication
+    const sysProbe = AC.API.buildCard("SysTaskProbe", "task", "SysTask", "vanguard, scout");
+    assert(sysProbe && sysProbe.keys === "vanguard, scout",
+        `System card keys must remain untouched, got: ${sysProbe && sysProbe.keys}`);
+
+    console.log("   ✔ Test 14 passed: Possessive-place guard & constructCard trigger-key deduplication verified");
+}
+
 console.log("\n==================================================================");
-console.log("  🎉 ALL 13 ENTITY-CARDS CONTENT & SYSCONFIG TESTS PASSED (100%)");
+console.log("  🎉 ALL 14 ENTITY-CARDS CONTENT & SYSCONFIG TESTS PASSED (100%)");
 console.log("==================================================================\n");
