@@ -648,6 +648,86 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     console.log("   ✔ Test 14 passed: Possessive-place guard & constructCard trigger-key deduplication verified");
 }
 
+// =========================================================================
+// Test 15: TimeLoop card rewind & optional Piggyback mode (/ec --piggyback)
+// =========================================================================
+{
+    const { sandbox, callHook } = createEnv();
+    sandbox.info.maxChars = 16000;
+    sandbox.info.useCacheEfficient = true;
+    sandbox.storyCards.push({
+        title: "Current Loop",
+        keys: "current loop",
+        type: "timeloop",
+        entry: "Loop #: 1\nAnchor: Inn",
+        description: ""
+    });
+    callHook("input", "/ec --on");
+    callHook("output", "");
+    callHook("context", "World Lore:\nRecent Story:\nLoop 1 begins.", false);
+    const AC = sandbox.AutoCards();
+
+    assert.strictEqual(sandbox.state.AutoCards.config.rewindOnTimeLoop, true,
+        "rewindOnTimeLoop should default to true");
+    assert.strictEqual(sandbox.state.AutoCards.config.piggybackMode, false,
+        "piggybackMode should default to false");
+
+    // Build a loop-1 card and a [Sealed] card
+    AC.API.buildCard("Kael", "A ferryman met in loop 1.", "character", "kael");
+    AC.API.buildCard("Secret Pact", "[Sealed] Permanent lore.", "lore", "secret pact");
+    assert(sandbox.storyCards.some(c => c.title === "Kael"), "Expected Kael card in loop 1");
+
+    // Advance Current Loop to Loop #: 2 -> Kael should rewind, Secret Pact should stay
+    const loopCard = sandbox.storyCards.find(c => c.title === "Current Loop");
+    loopCard.entry = "Loop #: 2\nAnchor: Inn";
+    sandbox.info.actionCount = 2;
+    callHook("context", "World Lore:\nRecent Story:\nYou wake back at the inn.", false);
+
+    assert(!sandbox.storyCards.some(c => c.title === "Kael"),
+        "Expected loop-1 auto-card Kael to be rewound on Loop #: 2");
+    assert(sandbox.storyCards.some(c => c.title === "Secret Pact"),
+        "Expected [Sealed] card to survive time-loop rewind");
+
+    // Enable piggyback mode via CLI
+    sandbox.info.actionCount = 3;
+    callHook("input", "/ec --piggyback");
+    const pbOnOut = callHook("output", "");
+    assert(pbOnOut.includes("/EC piggyback -> Piggyback mode set to: on"),
+        `Expected piggyback on confirmation, got: ${pbOnOut}`);
+    assert.strictEqual(sandbox.state.AutoCards.config.piggybackMode, true);
+
+    // Queue Lyra via /ec "Lyra" -p -> context mounts piggyback prompt on SysTask
+    sandbox.info.actionCount = 4;
+    callHook("input", '/ec "Lyra" -p');
+    callHook("output", "");
+    sandbox.info.actionCount = 5;
+    callHook("context", "World Lore:\nRecent Story:\nLyra studies the sea chart.", false);
+    const taskCard = sandbox.storyCards.find(c => c.type === "SysTask");
+    assert(taskCard && taskCard.entry.includes("# THIS TURN'S STORY CARD FOR Lyra"),
+        `Expected piggyback prompt in SysTask card, got: ${taskCard && taskCard.entry}`);
+    assert(taskCard.entry.includes("(card = `"),
+        "Expected piggyback prompt to instruct (card = `...`) tag");
+
+    // LLM replies with piggyback tag + story prose -> tag stripped, Lyra card created
+    const storyOut = callHook("output", "(card = `Lyra is a sharp-eyed cartographer.`)\n\nShe unrolls the parchment across the table.");
+    assert.strictEqual(storyOut.trim(), "She unrolls the parchment across the table.",
+        `Expected (card = ...) tag stripped from story output, got: ${storyOut}`);
+    const lyraCard = sandbox.storyCards.find(c => c.title === "Lyra");
+    assert(lyraCard && lyraCard.entry.includes("Lyra is a sharp-eyed cartographer."),
+        `Expected Lyra card created from piggyback output, got: ${lyraCard && lyraCard.entry}`);
+    assert.strictEqual(taskCard.entry, "", "Expected SysTask card cleared after piggyback output");
+
+    // Disable piggyback mode via CLI
+    sandbox.info.actionCount = 6;
+    callHook("input", "/ec --piggyback off");
+    const pbOffOut = callHook("output", "");
+    assert(pbOffOut.includes("/EC piggyback -> Piggyback mode set to: off"),
+        `Expected piggyback off confirmation, got: ${pbOffOut}`);
+    assert.strictEqual(sandbox.state.AutoCards.config.piggybackMode, false);
+
+    console.log("   ✔ Test 15 passed: TimeLoop card rewind & optional Piggyback mode (/ec --piggyback) verified");
+}
+
 console.log("\n==================================================================");
-console.log("  🎉 ALL 14 ENTITY-CARDS CONTENT & SYSCONFIG TESTS PASSED (100%)");
+console.log("  🎉 ALL 15 ENTITY-CARDS CONTENT & SYSCONFIG TESTS PASSED (100%)");
 console.log("==================================================================\n");

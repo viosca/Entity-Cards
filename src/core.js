@@ -474,6 +474,14 @@ function AutoCards(inHook, inText, inStop) {
     let DEFAULT_FILTER_POSSESSIVE_PLACES = true
     // (true or false)
 
+    // Rewind auto-created cards when Return by Death / TimeLoop advances to a new loop?
+    let DEFAULT_REWIND_ON_TIME_LOOP = true
+    // (true or false)
+
+    // Piggyback card generation onto normal story turns via (card = `...`) tags (zero Continue turns)?
+    let DEFAULT_PIGGYBACK_MODE = false
+    // (true or false)
+
 
     /* =========================================================================
      * 2. ENTITY CARDS (*EC) UNIQUE SETTINGS (Active in "entity" mode)
@@ -957,6 +965,7 @@ description: {1 concise sentence narrative summary}
         playerCards: { aliases: ["player-cards"], type: "string", enum: ["readonly", "memories-only", "full"] },
         manual:  { type: "boolean" },
         auto:    { type: "boolean" },
+        piggyback: { type: "string", optionalArg: true },
         mode:    { short: "m", type: "string", enum: ["entity", "classic"] },
         preset:  { short: "P", type: "string", enum: ["standard", "lite", "authoring", "custom"] },
         header:  { type: "string" },
@@ -1621,6 +1630,8 @@ description: {1 concise sentence narrative summary}
                     candidates: [],
                     lastActionParsed: -1,
                     lastTextHash: "%@%",
+                    lastLoop: 0,
+                    loopCards: {},
                     pendingBans: [],
                     pendingUnbans: []
                 };
@@ -1823,6 +1834,8 @@ description: {1 concise sentence narrative summary}
                     lastActionParsed: -1,
                     // Ensures weird combinations of retry/erase events remain predictable
                     lastTextHash: "%@%",
+                    lastLoop: 0,
+                    loopCards: {},
                     // Newly banned titles which will be added to the config card
                     pendingBans: [],
                     // Currently banned titles which will be removed from the config card
@@ -2780,6 +2793,12 @@ description: {1 concise sentence narrative summary}
                 if (parseConfig("filterpossessiveplacesfromautodetection", "boolean", "filterPossessivePlaces")) {
                     notify("Possessive place/establishment filtering: \"" + cfg + "\"");
                 }
+                if (parseConfig("rewindautocardsontimeloop", "boolean", "rewindOnTimeLoop")) {
+                    notify("Time loop card rewind: \"" + cfg + "\"");
+                }
+                if (parseConfig("piggybackcardgenerationonstoryturns", "boolean", "piggybackMode")) {
+                    notify("Piggyback card generation mode: \"" + cfg + "\"");
+                }
                 if (parseConfig("trimcardphrasefrag", "boolean", "trimPhraseFragCards")) { 
                     notify("Trimming story card phrase frag: \"" + cfg + "\"");
                 }
@@ -2974,6 +2993,20 @@ description: {1 concise sentence narrative summary}
                 break;
             }
             // Fully implement Auto-Cards onContext
+            if (AC.config.rewindOnTimeLoop) {
+                const curLoop = readCurrentLoopNumber();
+                if (curLoop > 0) {
+                    if (!AC.database.titles.lastLoop) {
+                        AC.database.titles.lastLoop = curLoop;
+                    } else if (curLoop > AC.database.titles.lastLoop) {
+                        const rewound = rewindAutoCardsForLoop(AC.database.titles.lastLoop, curLoop);
+                        AC.database.titles.lastLoop = curLoop;
+                        if (rewound > 0) {
+                            notify("Time loop detected (Loop #" + curLoop + "): rewound " + rewound + " auto-card" + (rewound === 1 ? "" : "s") + ".");
+                        }
+                    }
+                }
+            }
             const forceStep = AC.signal.recheckRetryOrErase;
             const currentTurn = getTurn();
             const nearestUnparsedAction = boundInteger(0, currentTurn - AC.config.minimumLookBackDistance);
@@ -3842,6 +3875,22 @@ description: {1 concise sentence narrative summary}
                     return;
                 }
                 repositionAN();
+                if (AC.config.piggybackMode) {
+                    const pbType = AC.generation.workpiece.type || "Entity";
+                    const pbLimit = AC.generation.workpiece.limit || AC.config.defaultEntryLimit;
+                    activeTaskPrompt = [
+                        "<SYSTEM>",
+                        "# THIS TURN'S STORY CARD FOR " + AC.generation.workpiece.title,
+                        "- Type: " + pbType + " (concise structured facts, max " + pbLimit + " chars, never spoil sealed secrets).",
+                        "- Begin your reply with this single line wrapped in backticks:",
+                        "  (card = `<factual card entry for " + AC.generation.workpiece.title + ">`)",
+                        "- Then leave a blank line and continue the story normally.",
+                        "</SYSTEM>"
+                    ].join("\n");
+                    context = context.trimEnd() + "%@GEN@%\n\n" + activeTaskPrompt;
+                    isGenerating = true;
+                    return;
+                }
                 activeTaskPrompt = (function() {
                     const memoryConstruct = (function() {
                         if (AC.compression.lastConstructIndex === -1) {
@@ -3882,6 +3931,22 @@ description: {1 concise sentence narrative summary}
             }
             function promptGeneration() {
                 repositionAN();
+                if (AC.config.piggybackMode) {
+                    const pbType = AC.generation.workpiece.type || "Entity";
+                    const pbLimit = AC.generation.workpiece.limit || AC.config.defaultEntryLimit;
+                    activeTaskPrompt = [
+                        "<SYSTEM>",
+                        "# THIS TURN'S STORY CARD FOR " + AC.generation.workpiece.title,
+                        "- Type: " + pbType + " (concise structured facts, max " + pbLimit + " chars, never spoil sealed secrets).",
+                        "- Begin your reply with this single line wrapped in backticks:",
+                        "  (card = `<factual card entry for " + AC.generation.workpiece.title + ">`)",
+                        "- Then leave a blank line and continue the story normally.",
+                        "</SYSTEM>"
+                    ].join("\n");
+                    context = context.trimEnd() + "%@GEN@%\n\n" + activeTaskPrompt;
+                    isGenerating = true;
+                    return;
+                }
                 activeTaskPrompt = (function() {
                     // For context only, remove the title header from this workpiece's partially completed entry
                     const partialEntry = formatEntry(AC.generation.workpiece.entry);
@@ -4031,6 +4096,53 @@ description: {1 concise sentence narrative summary}
             } else if (AC.signal.swapControlCards) {
                 if (permitOutput()) {
                     CODOMAIN.initialize(output);
+                }
+            } else if (isPendingGeneration() && AC.config.piggybackMode) {
+                const rawSourceText = (typeof text === "string" && text) ? text : TEXT;
+                let strippedOut = String(rawSourceText || "").replace(/\r\n/g, "\n");
+                let extractedBody = "";
+                strippedOut = strippedOut.replace(
+                    /```[a-z0-9_-]*\s*\n([ \t]*[`'"\u2018\u201C*]*[\(\[][ \t]*card\s*[:=][\s\S]{8,2200}?)\n[ \t]*```/gi,
+                    "$1"
+                );
+                const pbPatterns = [
+                    /[ \t]*[`"'\u2018\u201C*]*\(\s*card\s*[:=]\s*`([^`]{8,2200})`\s*\)[`"'\u2019\u201D*]*[ \t]*(?:\n+)?/i,
+                    /[ \t]*[`"'\u2018\u201C*]*\(\s*card\s*[:=]\s*["\u201C]([^"\u201D]{8,2200})["\u201D]\s*\)[`"'\u2019\u201D*]*[ \t]*(?:\n+)?/i,
+                    /[ \t]*[`"'\u2018\u201C*]*\(\s*card\s*[:=]\s*['\u2018]([\s\S]{8,2200}?)['\u2019]\s*\)[`"'\u2019\u201D*]*[ \t]*(?:\n+)?/i,
+                    /(?:^|\n)[ \t]*[`"'\u2018\u201C*]*\(\s*card\s*[:=]\s*([^\n\)]{8,2200})\s*\)[`"'\u2019\u201D*]*[ \t]*(?:\n+)?/i
+                ];
+                for (const rx of pbPatterns) {
+                    const m = strippedOut.match(rx);
+                    if (m && m[1]) {
+                        extractedBody = String(m[1]).trim()
+                            .replace(/^[`"'\u201C\u2018*]+/, "")
+                            .replace(/[`"'\u201D\u2019)*]+$/, "")
+                            .trim();
+                        strippedOut = strippedOut.replace(rx, "").trimStart();
+                        break;
+                    }
+                }
+                deactivateOCTaskCard();
+                const wpTitle = AC.generation.workpiece.title;
+                const wpType = AC.generation.workpiece.type;
+                const wpKeys = AC.generation.workpiece.keys;
+                AC.generation.workpiece = O.s({});
+                AC.generation.completed = 0;
+                AC.chronometer.amnesia = 0;
+                if (extractedBody) {
+                    const limitLen = AC.config.defaultEntryLimit || 700;
+                    const clipped = extractedBody.length > limitLen ? limitString(extractedBody, limitLen) : extractedBody;
+                    constructCard(O.f({
+                        type: wpType,
+                        title: wpTitle,
+                        keys: wpKeys,
+                        entry: Internal.SCContainerWrap(clipped),
+                        description: "{updates: " + Boolean(AC.config.defaultCardsDoMemoryUpdates) + ", limit: " + (AC.config.defaultMemoryLimit || 3200) + "}"
+                    }), newCardIndex());
+                    notify("\"" + wpTitle + "\" was successfully added to your story cards!");
+                }
+                if (permitOutput()) {
+                    CODOMAIN.initialize(strippedOut || output);
                 }
             } else if (isPendingGeneration()) {
                 if (AC.config.showDebugDataSCRawAIEntry) {
@@ -6135,6 +6247,10 @@ description: {1 concise sentence narrative summary}
             filterCommonEntities: check(DEFAULT_FILTER_COMMON_ENTITIES, true),
             // Filter possessive place/establishment phrases from background auto-detection?
             filterPossessivePlaces: check(DEFAULT_FILTER_POSSESSIVE_PLACES, true),
+            // Rewind auto-created cards when Return by Death / TimeLoop advances to a new loop?
+            rewindOnTimeLoop: check(DEFAULT_REWIND_ON_TIME_LOOP, true),
+            // Piggyback card generation onto normal story turns via (card = `...`) tags?
+            piggybackMode: check(DEFAULT_PIGGYBACK_MODE, false),
 
             // Card cleanup
             trimPhraseFragCards: check(DEFAULT_EC_TRIM_PHRASE_FRAG_CARDS, true),
@@ -6353,6 +6469,8 @@ description: {1 concise sentence narrative summary}
             "> Manual commands bypass title filters: " + AC.config.manualBypassTitleFilters,
             "> Filter common entities from auto-detection: " + AC.config.filterCommonEntities,
             "> Filter possessive places from auto-detection: " + AC.config.filterPossessivePlaces,
+            "> Rewind auto-cards on time loop: " + AC.config.rewindOnTimeLoop,
+            "> Piggyback card generation on story turns: " + AC.config.piggybackMode,
             "> Trim story phrase frag: " + AC.config.trimPhraseFragStory,
             "> Trim story quote frag: " + AC.config.trimDelimiterFragStory,
             "> Strip story asterisks: " + AC.config.stripAsterisksStory,
@@ -6763,6 +6881,13 @@ description: {1 concise sentence narrative summary}
             card.keys = finalKeys;
             card.entry = templateCard.entry;
             card.description = templateCard.description;
+            if (templateCard.type !== SYS_CONFIG_TYPE && templateCard.type !== SYS_TASK_TYPE && AC && AC.database && AC.database.titles) {
+                const curLoop = readCurrentLoopNumber();
+                if (curLoop > 0) {
+                    AC.database.titles.loopCards ??= {};
+                    AC.database.titles.loopCards[String(templateCard.title || "").trim().toLowerCase()] = curLoop;
+                }
+            }
             if (index !== insertionIndex) {
                 // Remove from the current position and reinsert at the desired index
                 storyCards.splice(index, 1);
@@ -6878,7 +7003,7 @@ description: {1 concise sentence narrative summary}
                 logEvent(`/${cmdPrefix}`);
             } else {
                 const cli = parseCommandLine(requestTitle);
-                if (cli.flags.version || cli.flags.help || cli.flags.info || cli.flags.abort || cli.flags.scan || cli.flags.manual || cli.flags.auto || cli.flags.trigger !== undefined || cli.flags.playerCards !== undefined || cli.flags.mode !== undefined || cli.flags.preset !== undefined || cli.flags.header !== undefined || cli.flags.redoAll || (!cli.title && (cli.flags.entityType || cli.flags.redo))) {
+                if (cli.flags.version || cli.flags.help || cli.flags.info || cli.flags.abort || cli.flags.scan || cli.flags.manual || cli.flags.auto || cli.flags.piggyback !== undefined || cli.flags.trigger !== undefined || cli.flags.playerCards !== undefined || cli.flags.mode !== undefined || cli.flags.preset !== undefined || cli.flags.header !== undefined || cli.flags.redoAll || (!cli.title && (cli.flags.entityType || cli.flags.redo))) {
                     isGetoptCommand = true;
                 } else if (!cli.flags.next) {
                     isCardGenCommand = true;
@@ -7039,6 +7164,20 @@ description: {1 concise sentence narrative summary}
                             logEvent(`/${cmdPrefix} next failed: "${top}" -> ${reason}`);
                         }
                     }
+                } else if (cli.flags.piggyback !== undefined) {
+                    const rawPb = String(cli.flags.piggyback || "").trim().toLowerCase();
+                    if (rawPb === "" || rawPb === "true" || rawPb === "on") {
+                        AC.config.piggybackMode = rawPb === "" ? !AC.config.piggybackMode : true;
+                    } else if (rawPb === "false" || rawPb === "off") {
+                        AC.config.piggybackMode = false;
+                    }
+                    const masterTemplate = getConfigureCardTemplate();
+                    const cfgCard = Internal.getCard(c => c && matchesSysCard(c, masterTemplate));
+                    if (cfgCard) {
+                        cfgCard.entry = getConfigureCardEntry();
+                    }
+                    result += `/${cmdPrefix} piggyback -> Piggyback mode set to: ${AC.config.piggybackMode ? "on" : "off"}\n\n`;
+                    logEvent(`/${cmdPrefix} piggyback: ${AC.config.piggybackMode ? "on" : "off"}`);
                 } else if (cli.flags.manual || cli.flags.auto || cli.flags.trigger !== undefined) {
                     const reqTrig = cli.flags.manual
                         ? "manual"
@@ -8161,6 +8300,49 @@ description: {1 concise sentence narrative summary}
                 }
             }
         } catch (_) {}
+    }
+    function readCurrentLoopNumber() {
+        try {
+            if (typeof state === "object" && state && state.TimeLoop && Number.isFinite(state.TimeLoop.loop)) {
+                return state.TimeLoop.loop;
+            }
+            if (Array.isArray(storyCards)) {
+                const loopCard = storyCards.find(c => c && /^current loop$/i.test(String(c.title || "").trim()));
+                if (loopCard) {
+                    const m = String(loopCard.entry || loopCard.value || "").match(/Loop\s*#:\s*(\d+)/i);
+                    if (m) return parseInt(m[1], 10);
+                }
+            }
+        } catch (_) {}
+        return 0;
+    }
+    function rewindAutoCardsForLoop(prevLoop, newLoop) {
+        let removed = 0;
+        try {
+            const loopCards = (AC && AC.database && AC.database.titles && AC.database.titles.loopCards) || {};
+            for (const titleKey of Object.keys(loopCards)) {
+                if (loopCards[titleKey] >= prevLoop && prevLoop > 0) {
+                    const idx = Array.isArray(storyCards)
+                        ? storyCards.findIndex(c => c && String(c.title || "").trim().toLowerCase() === titleKey && c.type !== SYS_CONFIG_TYPE && c.type !== SYS_TASK_TYPE && !isProtectedInteropCard(c))
+                        : -1;
+                    if (idx !== -1) {
+                        removeStoryCard(idx);
+                        removed++;
+                    }
+                    delete loopCards[titleKey];
+                    if (AC.database.memories && AC.database.memories.associations && titleKey in AC.database.memories.associations) {
+                        delete AC.database.memories.associations[titleKey];
+                    }
+                }
+            }
+            if (AC && AC.generation) {
+                AC.generation.workpiece = O.s({});
+                AC.generation.pending = [];
+                AC.generation.completed = 0;
+            }
+            deactivateOCTaskCard();
+        } catch (_) {}
+        return removed;
     }
     function deactivateOCTaskCard() {
         try {
