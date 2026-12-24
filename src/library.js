@@ -8,8 +8,8 @@
 //
 //                        Entity Cards (Ver.3_1_0)
 //
-//   Build Generation: 2026-12-23 07:57:11 UTC
-//   Git Commit:       4c0cda3
+//   Build Generation: 2026-12-24 04:00:11 UTC
+//   Git Commit:       aad69ef
 //   Submodules:       AID-Getopt: 14635c6
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2026-12-23 07:57:11 UTC
+- Build Generation: 2026-12-24 04:00:11 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -39,8 +39,8 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 */
 
 var EC_BUILD_VERSION = "3.1.0";
-var EC_BUILD_TIMESTAMP = "2026-12-23 07:57:11 UTC";
-var EC_BUILD_GIT_HASH = "4c0cda3";
+var EC_BUILD_TIMESTAMP = "2026-12-24 04:00:11 UTC";
+var EC_BUILD_GIT_HASH = "aad69ef";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -8197,10 +8197,16 @@ description: {1 concise sentence narrative summary}
         static redoCard(request, useOldInfo, newInfo) {
             request = { ...request };
             const card = getIntendedCard(request.title)[0];
+            if (!card) {
+                return false;
+            }
             if ((AC.config.playerCardMode || "readonly") !== "full" && isProtectedPlayerTitle(request.title || card?.title)) {
                 return false;
             }
             const oldCard = O.f({...card});
+            if (oldCard.title) {
+                request.title = oldCard.title;
+            }
             if (!eraseCard(card)) {
                 return false;
             } else if (newInfo !== "") {
@@ -8210,7 +8216,7 @@ description: {1 concise sentence narrative summary}
             O.f(request);
             Internal.getUsedTitles(true);
             if (!Internal.generateCard(request, ["", ""], true) && !Internal.generateCard(request, [
-                (oldCard.entry.match(/{title: ([\s\S]*?)}/)?.[1] || request.title.replace(/\w\S*/g, word => (
+                (oldCard.entry.match(/{title: ([\s\S]*?)}/)?.[1] || oldCard.title || request.title.replace(/\w\S*/g, word => (
                     word[0].toUpperCase() + word.slice(1).toLowerCase()
                 ))), oldCard.keys
             ], true)) {
@@ -9402,18 +9408,43 @@ description: {1 concise sentence narrative summary}
     }
     function getIntendedCard(targetCard) {
         Internal.getUsedTitles(true);
-        const titleKey = targetCard.trim().replace(/\s+/g, " ").toLowerCase();
-        const autoCard = Internal.getCard(card => (card.entry
-            .toLowerCase()
-            .includes("{title: " + titleKey + "}")
+        const titleKey = String(targetCard || "").trim().replace(/\s+/g, " ").toLowerCase();
+        const titleNorm = titleKey.replace(/_/g, " ");
+        const autoCard = Internal.getCard(card => (
+            String(card.entry || "").toLowerCase().includes("{title: " + titleKey + "}")
         ));
         if (autoCard !== null) {
             return [autoCard, true, titleKey];
         }
-        return [Internal.getCard(card => ((card.title
-            .replace(/\s+/g, " ")
-            .toLowerCase()
-        ) === titleKey)), false, titleKey];
+        const exactTitleCard = Internal.getCard(card => {
+            const ct = String(card.title || "").trim().replace(/\s+/g, " ").toLowerCase();
+            return ct === titleKey || ct.replace(/_/g, " ") === titleNorm;
+        });
+        if (exactTitleCard !== null) {
+            return [exactTitleCard, false, String(exactTitleCard.title || "").trim().replace(/\s+/g, " ").toLowerCase()];
+        }
+        const isNonSystem = card => (
+            card && card.type !== SYS_CONFIG_TYPE && card.type !== SYS_TASK_TYPE && !isProtectedInteropCard(card)
+        );
+        const keyCard = Internal.getCard(card => {
+            if (!isNonSystem(card)) return false;
+            const keys = String(card.keys || "").split(",").map(k => k.trim().replace(/\s+/g, " ").toLowerCase());
+            return keys.some(k => k === titleKey || k.replace(/_/g, " ") === titleNorm);
+        });
+        if (keyCard !== null) {
+            return [keyCard, false, String(keyCard.title || "").trim().replace(/\s+/g, " ").toLowerCase()];
+        }
+        const esc = titleNorm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const tokenRx = new RegExp(`(?:^|\\b)${esc}(?:\\b|$)`, "i");
+        const partialCard = Internal.getCard(card => {
+            if (!isNonSystem(card)) return false;
+            const ctNorm = String(card.title || "").trim().replace(/_/g, " ").replace(/\s+/g, " ");
+            return tokenRx.test(ctNorm);
+        });
+        if (partialCard !== null) {
+            return [partialCard, false, String(partialCard.title || "").trim().replace(/\s+/g, " ").toLowerCase()];
+        }
+        return [null, false, titleKey];
     }
     function getRankedCandidates() {
         const raw = Array.isArray(AC?.database?.titles?.candidates) ? AC.database.titles.candidates : [];

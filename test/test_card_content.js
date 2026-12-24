@@ -728,6 +728,57 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     console.log("   ✔ Test 15 passed: TimeLoop card rewind & optional Piggyback mode (/ec --piggyback) verified");
 }
 
+// =========================================================================
+// Test 16: /ec redo matches cards without {title: ...} via trigger keys or underscore/partial titles
+// =========================================================================
+{
+    const { sandbox, callHook } = createEnv();
+    sandbox.info.maxChars = 16000;
+    callHook("context", "Init", false);
+    sandbox.state.AutoCards.config.doAC = true;
+
+    // Card with first_name_last_name title, first_name in triggers, NO {title: ...} in entry
+    sandbox.storyCards.push({
+        title: "Elena_Vance",
+        keys: "elena, elena_vance",
+        type: "Person",
+        entry: "A quiet archivist who keeps ledgers in the cellar.",
+        description: ""
+    });
+    sandbox.storyCards.push({
+        title: "first_name last_name",
+        keys: "first_name",
+        type: "Person",
+        entry: "A mysterious traveler with no title header.",
+        description: ""
+    });
+
+    sandbox.info.actionCount = 2;
+    const redoIn1 = callHook("input", "/ec redo elena");
+    const redoOut1 = callHook("output", "");
+    const redoMsg1 = redoIn1 + "\n" + redoOut1;
+    assert(redoMsg1.includes("Success!"),
+        `Expected /ec redo elena to match Elena_Vance via trigger key, got: ${redoMsg1}`);
+    assert(/elena[\s_]vance/i.test(sandbox.state.AutoCards.generation.pending[0].title),
+        `Expected redo to preserve Elena Vance title, got: ${sandbox.state.AutoCards.generation.pending[0].title}`);
+
+    // Abort first pending redo so we can test the second card
+    sandbox.info.actionCount = 3;
+    callHook("input", "/ec --abort");
+    callHook("output", "");
+
+    sandbox.info.actionCount = 4;
+    const redoIn2 = callHook("input", "/ec redo first_name");
+    const redoOut2 = callHook("output", "");
+    const redoMsg2 = redoIn2 + "\n" + redoOut2;
+    assert(redoMsg2.includes("Success!"),
+        `Expected /ec redo first_name to match 'first_name last_name', got: ${redoMsg2}`);
+    assert(/first[\s_]name last[\s_]name/i.test(sandbox.state.AutoCards.generation.pending[0].title),
+        `Expected redo to preserve first_name last_name title, got: ${sandbox.state.AutoCards.generation.pending[0].title}`);
+
+    console.log("   ✔ Test 16 passed: /ec redo matches cards without {title: ...} via trigger keys & underscore/partial titles");
+}
+
 console.log("\n==================================================================");
-console.log("  🎉 ALL 15 ENTITY-CARDS CONTENT & SYSCONFIG TESTS PASSED (100%)");
+console.log("  🎉 ALL 16 ENTITY-CARDS CONTENT & SYSCONFIG TESTS PASSED (100%)");
 console.log("==================================================================\n");
