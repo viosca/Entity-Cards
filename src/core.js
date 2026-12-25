@@ -993,8 +993,8 @@ description: {1 concise sentence narrative summary}
         }
         const res = getoptLong(str, EC_COMMAND_SPEC);
         let title = res.target;
-        if (typeof res.flags.redo === "string" && !title) {
-            title = res.flags.redo;
+        if (typeof res.flags.redo === "string") {
+            title = title ? (res.flags.redo + " " + title) : res.flags.redo;
         }
         return {
             flags: res.flags,

@@ -8,8 +8,8 @@
 //
 //                        Entity Cards (Ver.3_1_0)
 //
-//   Build Generation: 2026-12-25 05:22:42 UTC
-//   Git Commit:       99d47ad
+//   Build Generation: 2026-12-25 05:55:27 UTC
+//   Git Commit:       b5de4e7
 //   Submodules:       AID-Getopt: 14635c6
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2026-12-25 05:22:42 UTC
+- Build Generation: 2026-12-25 05:55:27 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -39,8 +39,8 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 */
 
 var EC_BUILD_VERSION = "3.1.0";
-var EC_BUILD_TIMESTAMP = "2026-12-25 05:22:42 UTC";
-var EC_BUILD_GIT_HASH = "99d47ad";
+var EC_BUILD_TIMESTAMP = "2026-12-25 05:55:27 UTC";
+var EC_BUILD_GIT_HASH = "b5de4e7";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -3493,8 +3493,8 @@ description: {1 concise sentence narrative summary}
         }
         const res = getoptLong(str, EC_COMMAND_SPEC);
         let title = res.target;
-        if (typeof res.flags.redo === "string" && !title) {
-            title = res.flags.redo;
+        if (typeof res.flags.redo === "string") {
+            title = title ? (res.flags.redo + " " + title) : res.flags.redo;
         }
         return {
             flags: res.flags,

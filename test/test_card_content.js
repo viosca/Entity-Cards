@@ -776,6 +776,25 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     assert(/first[\s_]name last[\s_]name/i.test(sandbox.state.AutoCards.generation.pending[0].title),
         `Expected redo to preserve first_name last_name title, got: ${sandbox.state.AutoCards.generation.pending[0].title}`);
 
+    // Unquoted multi-word Given Surname redo (/ec redo Given Surname)
+    sandbox.info.actionCount = 5;
+    callHook("input", "/ec --abort");
+    callHook("output", "");
+    sandbox.storyCards.push({
+        title: "Marcus Vance",
+        keys: "Marcus Vance",
+        type: "Person",
+        entry: "A veteran dockmaster.",
+        description: ""
+    });
+    sandbox.info.actionCount = 6;
+    const redoIn3 = callHook("input", "/ec redo Marcus Vance");
+    const redoOut3 = callHook("output", "");
+    const redoMsg3 = redoIn3 + "\n" + redoOut3;
+    assert(redoMsg3.includes("Success!"),
+        `Expected unquoted /ec redo Marcus Vance to succeed, got: ${redoMsg3}`);
+    assert.strictEqual(sandbox.state.AutoCards.generation.pending[0].title, "Marcus Vance");
+
     console.log("   ✔ Test 16 passed: /ec redo matches cards without {title: ...} via trigger keys & underscore/partial titles");
 }
 
