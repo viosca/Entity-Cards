@@ -482,8 +482,9 @@ const clean = (s) => (typeof s === "string" ? s.replace(/\u200D\u200B\u200C\u200
 {
     const { sandbox, ctx } = createMockAIDContext();
     vm.runInContext(code, ctx);
-    // Enable Entity-Cards via /ec on turn 2 and warm up context
-    sandbox.AutoCards("input", "/ec");
+    // Enable Entity-Cards via /ec on turn 2, switch to auto trigger, and warm up context
+    sandbox.AutoCards("input", "/ec --auto");
+    sandbox.AutoCards("output", "");
     sandbox.AutoCards("context", "Story beginning.", false);
     sandbox.state.AutoCards.generation.cooldown = 0;
     sandbox.state.AutoCards.database.titles.candidates.push(["Alaric", 1, 2]);

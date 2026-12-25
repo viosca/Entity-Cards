@@ -8,8 +8,8 @@
 //
 //                        Entity Cards (Ver.3_1_0)
 //
-//   Build Generation: 2026-12-25 06:23:06 UTC
-//   Git Commit:       c9d0b8e
+//   Build Generation: 2026-12-25 06:36:32 UTC
+//   Git Commit:       22cbb18
 //   Submodules:       AID-Getopt: 14635c6
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2026-12-25 06:23:06 UTC
+- Build Generation: 2026-12-25 06:36:32 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -39,8 +39,8 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 */
 
 var EC_BUILD_VERSION = "3.1.0";
-var EC_BUILD_TIMESTAMP = "2026-12-25 06:23:06 UTC";
-var EC_BUILD_GIT_HASH = "c9d0b8e";
+var EC_BUILD_TIMESTAMP = "2026-12-25 06:36:32 UTC";
+var EC_BUILD_GIT_HASH = "22cbb18";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -2943,7 +2943,7 @@ function AutoCards(inHook, inText, inStop) {
      * 1. CORE ENGINE SETTINGS
      * ========================================================================= */
     // Is Auto-Cards / Entity Cards already enabled when the adventure begins?
-    let DEFAULT_DO_AC = false
+    let DEFAULT_DO_AC = true
     // (true or false)
 
     // Choose operating mode: "entity" (Entity Cards) or "classic" (Classic Auto-Cards)
@@ -2951,7 +2951,7 @@ function AutoCards(inHook, inText, inStop) {
     // ("entity" or "classic")
 
     // Card creation trigger mode when enabled: "auto" (spontaneous after cooldown) or "manual" (only /ec --next or /ec <Title>)
-    let DEFAULT_CARD_CREATION_TRIGGER = "auto"
+    let DEFAULT_CARD_CREATION_TRIGGER = "manual"
     // ("auto" or "manual")
 
     // Minimum number of turns in between automatic card generation events?

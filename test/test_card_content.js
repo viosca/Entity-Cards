@@ -428,37 +428,37 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     const acCard = cards.find(c => c.type === "SysConfig" && c.title.startsWith("Auto-Cards"));
     const ecCard = cards.find(c => c.type === "SysConfig" && c.title.startsWith("Entity Cards"));
     assert(acCard && ecCard, "Turn 1 must create BOTH Auto-Cards and Entity Cards SysConfig cards");
-    assert.strictEqual(acCard.title, "Auto-Cards [OFF]");
-    assert.strictEqual(ecCard.title, "Entity Cards [OFF]");
-    assert(acCard.entry.includes("> Enable Auto-Cards: false"), "Must show Enable Auto-Cards: false (no double-negative)");
+    assert.strictEqual(acCard.title, "Auto-Cards [ON]");
+    assert.strictEqual(ecCard.title, "Entity Cards [ON]");
+    assert(acCard.entry.includes("> Enable Auto-Cards: true"), "Must show Enable Auto-Cards: true (default ON)");
     assert(!acCard.entry.includes("Disable Auto-Cards"), "Must not contain legacy Disable Auto-Cards wording");
-    assert(acCard.entry.includes("> Card creation trigger: auto"), "Must show Card creation trigger: auto");
+    assert(acCard.entry.includes("> Card creation trigger: manual"), "Must show Card creation trigger: manual (default manual)");
 
-    // Pre-edit custom setting while [OFF] + flip Enable Auto-Cards -> true
+    // Edit custom cooldown and disable in-place -> both cards preserved with [OFF] badge and cooldown=12 preserved
     acCard.entry = acCard.entry
-        .replace("> Enable Auto-Cards: false", "> Enable Auto-Cards: true")
+        .replace("> Enable Auto-Cards: true", "> Enable Auto-Cards: false")
         .replace("> Minimum turns cooldown for new cards: 28", "> Minimum turns cooldown for new cards: 12");
     sandbox.info.actionCount = 2;
     callHook("context", "World Lore:\nRecent Story:\nYou order ale.", false);
     callHook("output", "The innkeeper pours a mug.");
-
-    assert.strictEqual(sandbox.state.AutoCards.config.doAC, true);
-    assert.strictEqual(sandbox.state.AutoCards.config.addCardCooldown, 12);
-    assert.strictEqual(acCard.title, "Auto-Cards [ON]");
-    assert.strictEqual(ecCard.title, "Entity Cards [ON]");
-    assert.strictEqual(cards.filter(c => c.type === "SysConfig").length, 2, "Must never duplicate SysConfig cards on enable");
-
-    // Disable in-place -> both cards preserved with [OFF] badge and cooldown=12 preserved
-    acCard.entry = acCard.entry.replace("> Enable Auto-Cards: true", "> Enable Auto-Cards: false");
-    sandbox.info.actionCount = 3;
-    callHook("context", "World Lore:\nRecent Story:\nYou rest.", false);
-    callHook("output", "Silence falls.");
 
     assert.strictEqual(sandbox.state.AutoCards.config.doAC, false);
     assert.strictEqual(sandbox.state.AutoCards.config.addCardCooldown, 12, "Custom cooldown must survive disable");
     assert.strictEqual(acCard.title, "Auto-Cards [OFF]");
     assert.strictEqual(ecCard.title, "Entity Cards [OFF]");
     assert.strictEqual(cards.filter(c => c.type === "SysConfig").length, 2, "Neither SysConfig card may be deleted on disable");
+
+    // Re-enable in-place -> both cards preserved with [ON] badge and cooldown=12 preserved
+    acCard.entry = acCard.entry.replace("> Enable Auto-Cards: false", "> Enable Auto-Cards: true");
+    sandbox.info.actionCount = 3;
+    callHook("context", "World Lore:\nRecent Story:\nYou rest.", false);
+    callHook("output", "Silence falls.");
+
+    assert.strictEqual(sandbox.state.AutoCards.config.doAC, true);
+    assert.strictEqual(sandbox.state.AutoCards.config.addCardCooldown, 12);
+    assert.strictEqual(acCard.title, "Auto-Cards [ON]");
+    assert.strictEqual(ecCard.title, "Entity Cards [ON]");
+    assert.strictEqual(cards.filter(c => c.type === "SysConfig").length, 2, "Must never duplicate SysConfig cards on enable");
     console.log("   ✔ Test 11 passed: Persistent SysConfig cards & in-place [OFF] <-> [ON] toggle preserve all settings");
 }
 
@@ -470,7 +470,6 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
 
     const acCard = cards.find(c => c.type === "SysConfig" && c.title.startsWith("Auto-Cards"));
     acCard.entry = acCard.entry
-        .replace("> Enable Auto-Cards: false", "> Enable Auto-Cards: true")
         .replace("> Minimum turns cooldown for new cards: 28", "> Minimum turns cooldown for new cards: 19");
     sandbox.info.actionCount = 2;
     callHook("context", "Story turn 2.", false);
@@ -527,10 +526,7 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     callHook("output", "Done.");
     const acCard = cards.find(c => c.type === "SysConfig" && c.title.startsWith("Auto-Cards"));
     assert(acCard.entry.includes("> Card creation trigger: manual"), "SysConfig card must reflect manual trigger");
-    acCard.entry = acCard.entry.replace("> Enable Auto-Cards: false", "> Enable Auto-Cards: true");
-    sandbox.info.actionCount = 3;
-    callHook("context", "World Lore:\nRecent Story:\nOpening.", false);
-    callHook("output", "Done.");
+    assert(acCard.entry.includes("> Enable Auto-Cards: true"), "SysConfig card must be enabled by default");
 
     // Seed candidate & force cooldown = 0 -> in manual mode, spontaneous generation MUST NOT fire!
     sandbox.state.AutoCards.generation.cooldown = 0;

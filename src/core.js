@@ -443,7 +443,7 @@ function AutoCards(inHook, inText, inStop) {
      * 1. CORE ENGINE SETTINGS
      * ========================================================================= */
     // Is Auto-Cards / Entity Cards already enabled when the adventure begins?
-    let DEFAULT_DO_AC = false
+    let DEFAULT_DO_AC = true
     // (true or false)
 
     // Choose operating mode: "entity" (Entity Cards) or "classic" (Classic Auto-Cards)
@@ -451,7 +451,7 @@ function AutoCards(inHook, inText, inStop) {
     // ("entity" or "classic")
 
     // Card creation trigger mode when enabled: "auto" (spontaneous after cooldown) or "manual" (only /ec --next or /ec <Title>)
-    let DEFAULT_CARD_CREATION_TRIGGER = "auto"
+    let DEFAULT_CARD_CREATION_TRIGGER = "manual"
     // ("auto" or "manual")
 
     // Minimum number of turns in between automatic card generation events?
