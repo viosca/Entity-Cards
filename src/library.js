@@ -8,8 +8,8 @@
 //
 //                        Entity Cards (Ver.3_1_0)
 //
-//   Build Generation: 2026-12-25 05:55:27 UTC
-//   Git Commit:       b5de4e7
+//   Build Generation: 2026-12-25 06:23:06 UTC
+//   Git Commit:       c9d0b8e
 //   Submodules:       AID-Getopt: 14635c6
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2026-12-25 05:55:27 UTC
+- Build Generation: 2026-12-25 06:23:06 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -39,8 +39,8 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 */
 
 var EC_BUILD_VERSION = "3.1.0";
-var EC_BUILD_TIMESTAMP = "2026-12-25 05:55:27 UTC";
-var EC_BUILD_GIT_HASH = "b5de4e7";
+var EC_BUILD_TIMESTAMP = "2026-12-25 06:23:06 UTC";
+var EC_BUILD_GIT_HASH = "c9d0b8e";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -6522,6 +6522,16 @@ description: {1 concise sentence narrative summary}
             break; }
         case "output": {
             // AutoCards was called within the output modifier
+            if (typeof state === "object" && state && !(state._aid_fd && state._aid_fd.redirects && state._aid_fd.redirects[2] === "null") && !AC.config.suppressMessages) {
+                const ecVer = typeof EC_BUILD_VERSION === "string" ? EC_BUILD_VERSION : "3.1.0";
+                const ecGit = typeof EC_BUILD_GIT_HASH === "string" ? EC_BUILD_GIT_HASH : "dev";
+                const bootKey = `entity-cards@${ecVer}:${ecGit}`;
+                state._aid_boot_toasts ??= {};
+                if (!state._aid_boot_toasts[bootKey]) {
+                    state._aid_boot_toasts[bootKey] = true;
+                    aidEmitToast(`[Entity-Cards] Ver.${ecVer} (${ecGit}) loaded`);
+                }
+            }
             const ecStdio = globalThis.AIDStdio;
             const ecFdObj = (typeof state === "object" && state?._aid_fd?.ownerMod === "entity-cards" && !state._aid_fd.flushed?.output) ? state._aid_fd : null;
             if (ecFdObj && ecFdObj.allowAiTurn && ecStdio && typeof ecStdio.flushModuleOutput === "function") {

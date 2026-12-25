@@ -4022,6 +4022,16 @@ description: {1 concise sentence narrative summary}
             break; }
         case "output": {
             // AutoCards was called within the output modifier
+            if (typeof state === "object" && state && !(state._aid_fd && state._aid_fd.redirects && state._aid_fd.redirects[2] === "null") && !AC.config.suppressMessages) {
+                const ecVer = typeof EC_BUILD_VERSION === "string" ? EC_BUILD_VERSION : "3.1.0";
+                const ecGit = typeof EC_BUILD_GIT_HASH === "string" ? EC_BUILD_GIT_HASH : "dev";
+                const bootKey = `entity-cards@${ecVer}:${ecGit}`;
+                state._aid_boot_toasts ??= {};
+                if (!state._aid_boot_toasts[bootKey]) {
+                    state._aid_boot_toasts[bootKey] = true;
+                    aidEmitToast(`[Entity-Cards] Ver.${ecVer} (${ecGit}) loaded`);
+                }
+            }
             const ecStdio = globalThis.AIDStdio;
             const ecFdObj = (typeof state === "object" && state?._aid_fd?.ownerMod === "entity-cards" && !state._aid_fd.flushed?.output) ? state._aid_fd : null;
             if (ecFdObj && ecFdObj.allowAiTurn && ecStdio && typeof ecStdio.flushModuleOutput === "function") {
