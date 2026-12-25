@@ -8,8 +8,8 @@
 //
 //                        Entity Cards (Ver.3_1_0)
 //
-//   Build Generation: 2026-12-24 04:00:11 UTC
-//   Git Commit:       aad69ef
+//   Build Generation: 2026-12-25 05:22:42 UTC
+//   Git Commit:       99d47ad
 //   Submodules:       AID-Getopt: 14635c6
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2026-12-24 04:00:11 UTC
+- Build Generation: 2026-12-25 05:22:42 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -39,8 +39,8 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 */
 
 var EC_BUILD_VERSION = "3.1.0";
-var EC_BUILD_TIMESTAMP = "2026-12-24 04:00:11 UTC";
-var EC_BUILD_GIT_HASH = "aad69ef";
+var EC_BUILD_TIMESTAMP = "2026-12-25 05:22:42 UTC";
+var EC_BUILD_GIT_HASH = "99d47ad";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -10363,10 +10363,14 @@ description: {1 concise sentence narrative summary}
     }
     function getPrecedingNewlines() {
         const previousAction = readPastAction(0);
+        const prevTxt = String(previousAction?.text || "");
+        if (/(?:>>>[\s\S]*<<<|^\s*\/(?:EC|AC|IE|IS)\b)/m.test(prevTxt)) {
+            return "\n\n";
+        }
         if (isDoSay(previousAction.type)) {
             return "";
-        } else if (previousAction.text.endsWith("\n")) {
-            if (previousAction.text.endsWith("\n\n")) {
+        } else if (prevTxt.endsWith("\n")) {
+            if (prevTxt.endsWith("\n\n")) {
                 return "";
             } else {
                 return "\n";

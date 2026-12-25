@@ -7863,10 +7863,14 @@ description: {1 concise sentence narrative summary}
     }
     function getPrecedingNewlines() {
         const previousAction = readPastAction(0);
+        const prevTxt = String(previousAction?.text || "");
+        if (/(?:>>>[\s\S]*<<<|^\s*\/(?:EC|AC|IE|IS)\b)/m.test(prevTxt)) {
+            return "\n\n";
+        }
         if (isDoSay(previousAction.type)) {
             return "";
-        } else if (previousAction.text.endsWith("\n")) {
-            if (previousAction.text.endsWith("\n\n")) {
+        } else if (prevTxt.endsWith("\n")) {
+            if (prevTxt.endsWith("\n\n")) {
                 return "";
             } else {
                 return "\n";
