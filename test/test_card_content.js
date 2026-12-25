@@ -428,37 +428,37 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     const acCard = cards.find(c => c.type === "SysConfig" && c.title.startsWith("Auto-Cards"));
     const ecCard = cards.find(c => c.type === "SysConfig" && c.title.startsWith("Entity Cards"));
     assert(acCard && ecCard, "Turn 1 must create BOTH Auto-Cards and Entity Cards SysConfig cards");
-    assert.strictEqual(acCard.title, "Auto-Cards [OFF]");
-    assert.strictEqual(ecCard.title, "Entity Cards [OFF]");
-    assert(acCard.entry.includes("> Enable Auto-Cards: false"), "Must show Enable Auto-Cards: false (no double-negative)");
+    assert.strictEqual(acCard.title, "Auto-Cards [ON]");
+    assert.strictEqual(ecCard.title, "Entity Cards [ON]");
+    assert(acCard.entry.includes("> Enable Auto-Cards: true"), "Must show Enable Auto-Cards: true (default ON)");
     assert(!acCard.entry.includes("Disable Auto-Cards"), "Must not contain legacy Disable Auto-Cards wording");
-    assert(acCard.entry.includes("> Card creation trigger: auto"), "Must show Card creation trigger: auto");
+    assert(acCard.entry.includes("> Card creation trigger: manual"), "Must show Card creation trigger: manual (default manual)");
 
-    // Pre-edit custom setting while [OFF] + flip Enable Auto-Cards -> true
+    // Edit custom cooldown and disable in-place -> both cards preserved with [OFF] badge and cooldown=12 preserved
     acCard.entry = acCard.entry
-        .replace("> Enable Auto-Cards: false", "> Enable Auto-Cards: true")
+        .replace("> Enable Auto-Cards: true", "> Enable Auto-Cards: false")
         .replace("> Minimum turns cooldown for new cards: 28", "> Minimum turns cooldown for new cards: 12");
     sandbox.info.actionCount = 2;
     callHook("context", "World Lore:\nRecent Story:\nYou order ale.", false);
     callHook("output", "The innkeeper pours a mug.");
-
-    assert.strictEqual(sandbox.state.AutoCards.config.doAC, true);
-    assert.strictEqual(sandbox.state.AutoCards.config.addCardCooldown, 12);
-    assert.strictEqual(acCard.title, "Auto-Cards [ON]");
-    assert.strictEqual(ecCard.title, "Entity Cards [ON]");
-    assert.strictEqual(cards.filter(c => c.type === "SysConfig").length, 2, "Must never duplicate SysConfig cards on enable");
-
-    // Disable in-place -> both cards preserved with [OFF] badge and cooldown=12 preserved
-    acCard.entry = acCard.entry.replace("> Enable Auto-Cards: true", "> Enable Auto-Cards: false");
-    sandbox.info.actionCount = 3;
-    callHook("context", "World Lore:\nRecent Story:\nYou rest.", false);
-    callHook("output", "Silence falls.");
 
     assert.strictEqual(sandbox.state.AutoCards.config.doAC, false);
     assert.strictEqual(sandbox.state.AutoCards.config.addCardCooldown, 12, "Custom cooldown must survive disable");
     assert.strictEqual(acCard.title, "Auto-Cards [OFF]");
     assert.strictEqual(ecCard.title, "Entity Cards [OFF]");
     assert.strictEqual(cards.filter(c => c.type === "SysConfig").length, 2, "Neither SysConfig card may be deleted on disable");
+
+    // Re-enable in-place -> both cards preserved with [ON] badge and cooldown=12 preserved
+    acCard.entry = acCard.entry.replace("> Enable Auto-Cards: false", "> Enable Auto-Cards: true");
+    sandbox.info.actionCount = 3;
+    callHook("context", "World Lore:\nRecent Story:\nYou rest.", false);
+    callHook("output", "Silence falls.");
+
+    assert.strictEqual(sandbox.state.AutoCards.config.doAC, true);
+    assert.strictEqual(sandbox.state.AutoCards.config.addCardCooldown, 12);
+    assert.strictEqual(acCard.title, "Auto-Cards [ON]");
+    assert.strictEqual(ecCard.title, "Entity Cards [ON]");
+    assert.strictEqual(cards.filter(c => c.type === "SysConfig").length, 2, "Must never duplicate SysConfig cards on enable");
     console.log("   ✔ Test 11 passed: Persistent SysConfig cards & in-place [OFF] <-> [ON] toggle preserve all settings");
 }
 
@@ -470,7 +470,6 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
 
     const acCard = cards.find(c => c.type === "SysConfig" && c.title.startsWith("Auto-Cards"));
     acCard.entry = acCard.entry
-        .replace("> Enable Auto-Cards: false", "> Enable Auto-Cards: true")
         .replace("> Minimum turns cooldown for new cards: 28", "> Minimum turns cooldown for new cards: 19");
     sandbox.info.actionCount = 2;
     callHook("context", "Story turn 2.", false);
@@ -527,10 +526,7 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     callHook("output", "Done.");
     const acCard = cards.find(c => c.type === "SysConfig" && c.title.startsWith("Auto-Cards"));
     assert(acCard.entry.includes("> Card creation trigger: manual"), "SysConfig card must reflect manual trigger");
-    acCard.entry = acCard.entry.replace("> Enable Auto-Cards: false", "> Enable Auto-Cards: true");
-    sandbox.info.actionCount = 3;
-    callHook("context", "World Lore:\nRecent Story:\nOpening.", false);
-    callHook("output", "Done.");
+    assert(acCard.entry.includes("> Enable Auto-Cards: true"), "SysConfig card must be enabled by default");
 
     // Seed candidate & force cooldown = 0 -> in manual mode, spontaneous generation MUST NOT fire!
     sandbox.state.AutoCards.generation.cooldown = 0;
@@ -574,6 +570,230 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     console.log("   ✔ Test 13 passed: Manual trigger mode (--manual), /ec --scan, /ec --next, and --auto verified");
 }
 
+// =========================================================================
+// Test 14: Possessive-place guard & constructCard trigger-key deduplication
+// =========================================================================
+{
+    const { sandbox, callHook } = createEnv();
+    sandbox.info.maxChars = 16000;
+    sandbox.history = [{ text: "You step onto the quiet cobblestones.", type: "story" }];
+    callHook("input", "/ec --on");
+    callHook("output", "");
+    callHook("context", "Init", false);
+    const AC = sandbox.AutoCards();
+
+    assert.strictEqual(sandbox.state.AutoCards.config.filterPossessivePlaces, true,
+        "filterPossessivePlaces should default to true");
+
+    // Possessive place name must not be queued as a candidate
+    sandbox.state.AutoCards.generation.workpiece = {};
+    sandbox.state.AutoCards.generation.pending = [];
+    sandbox.state.AutoCards.database.titles.candidates = [];
+    sandbox.state.AutoCards.generation.cooldown = 0;
+
+    sandbox.history.push({ text: "You walk into Garrick's Tavern.", type: "continue" });
+    sandbox.history.push({ text: "The hearth inside Garrick's Tavern crackles.", type: "continue" });
+    sandbox.history.push({ text: "Lanterns sway above Garrick's Tavern.", type: "continue" });
+    for (let t = 5; t <= 9; t++) {
+        sandbox.history.push({ text: `Quiet moment ${t} by the cobblestones.`, type: "continue" });
+    }
+    sandbox.info.actionCount = 9;
+    callHook("context", "World Lore:\nRecent Story:\nQuiet moment 9 by the cobblestones.", false);
+
+    assert.strictEqual(sandbox.state.AutoCards.generation.pending.length, 0,
+        "Possessive place 'Garrick's Tavern' must not be queued as a candidate");
+    assert(!sandbox.state.AutoCards.generation.workpiece.title,
+        `Possessive place 'Garrick's Tavern' must not start generation, got: ${sandbox.state.AutoCards.generation.workpiece.title}`);
+    const possessiveCandidates = sandbox.state.AutoCards.database.titles.candidates.map(c => c[0]);
+    assert(!possessiveCandidates.includes("Garrick's Tavern") && !possessiveCandidates.includes("Garrick"),
+        `Possessive place 'Garrick's Tavern' must not enter candidates database, got: ${possessiveCandidates}`);
+
+    // A later non-possessive mention of 'Garrick' must be allowed
+    sandbox.history.push({ text: "You see Garrick wipe down the oak counter.", type: "continue" });
+    sandbox.history.push({ text: "The patrons watch Garrick nod toward the back room.", type: "continue" });
+    sandbox.history.push({ text: "Behind the bar, Garrick slides a brass key across the oak.", type: "continue" });
+    for (let t = 13; t <= 17; t++) {
+        sandbox.history.push({ text: `Quiet moment ${t} in the common room.`, type: "continue" });
+    }
+    sandbox.info.actionCount = 17;
+    callHook("context", "World Lore:\nRecent Story:\nQuiet moment 17 in the common room.", false);
+
+    const garrickWorkpiece = sandbox.state.AutoCards.generation.workpiece.title;
+    const garrickPending = sandbox.state.AutoCards.generation.pending.map(c => c.title);
+    const garrickCandidates = sandbox.state.AutoCards.database.titles.candidates.map(c => c[0]);
+    assert(garrickWorkpiece === "Garrick" || garrickPending.includes("Garrick") || garrickCandidates.includes("Garrick"),
+        `Expected 'Garrick' to be allowed in non-possessive actions, got workpiece=${garrickWorkpiece}, pending=${garrickPending}, candidates=${garrickCandidates}, lastParsed=${sandbox.state.AutoCards.database.titles.lastActionParsed}, banned=${sandbox.state.AutoCards.database.titles.banned}`);
+
+    // constructCard trigger-key deduplication
+    const elena = AC.API.buildCard("Elena", "A scout.", "character", "elena, vanguard, scout");
+    assert(elena && elena.keys.includes("vanguard"), "First card should keep all keys");
+
+    const marcus = AC.API.buildCard("Marcus", "A captain.", "character", "marcus, vanguard, scout");
+    assert.strictEqual(marcus.keys, "marcus",
+        `Expected colliding keys to be stripped leaving 'marcus', got: ${marcus.keys}`);
+
+    const shadow = AC.API.buildCard("Shadow", "A phantom.", "character", "vanguard, scout");
+    assert.strictEqual(shadow.keys, "Shadow",
+        `Expected all-colliding keys to fall back to title 'Shadow', got: ${shadow.keys}`);
+
+    // System cards (SysConfig / SysTask) must remain untouched by key deduplication
+    const sysProbe = AC.API.buildCard("SysTaskProbe", "task", "SysTask", "vanguard, scout");
+    assert(sysProbe && sysProbe.keys === "vanguard, scout",
+        `System card keys must remain untouched, got: ${sysProbe && sysProbe.keys}`);
+
+    console.log("   ✔ Test 14 passed: Possessive-place guard & constructCard trigger-key deduplication verified");
+}
+
+// =========================================================================
+// Test 15: TimeLoop card rewind & optional Piggyback mode (/ec --piggyback)
+// =========================================================================
+{
+    const { sandbox, callHook } = createEnv();
+    sandbox.info.maxChars = 16000;
+    sandbox.info.useCacheEfficient = true;
+    sandbox.storyCards.push({
+        title: "Current Loop",
+        keys: "current loop",
+        type: "timeloop",
+        entry: "Loop #: 1\nAnchor: Inn",
+        description: ""
+    });
+    callHook("input", "/ec --on");
+    callHook("output", "");
+    callHook("context", "World Lore:\nRecent Story:\nLoop 1 begins.", false);
+    const AC = sandbox.AutoCards();
+
+    assert.strictEqual(sandbox.state.AutoCards.config.rewindOnTimeLoop, true,
+        "rewindOnTimeLoop should default to true");
+    assert.strictEqual(sandbox.state.AutoCards.config.piggybackMode, false,
+        "piggybackMode should default to false");
+
+    // Build a loop-1 card and a [Sealed] card
+    AC.API.buildCard("Kael", "A ferryman met in loop 1.", "character", "kael");
+    AC.API.buildCard("Secret Pact", "[Sealed] Permanent lore.", "lore", "secret pact");
+    assert(sandbox.storyCards.some(c => c.title === "Kael"), "Expected Kael card in loop 1");
+
+    // Advance Current Loop to Loop #: 2 -> Kael should rewind, Secret Pact should stay
+    const loopCard = sandbox.storyCards.find(c => c.title === "Current Loop");
+    loopCard.entry = "Loop #: 2\nAnchor: Inn";
+    sandbox.info.actionCount = 2;
+    callHook("context", "World Lore:\nRecent Story:\nYou wake back at the inn.", false);
+
+    assert(!sandbox.storyCards.some(c => c.title === "Kael"),
+        "Expected loop-1 auto-card Kael to be rewound on Loop #: 2");
+    assert(sandbox.storyCards.some(c => c.title === "Secret Pact"),
+        "Expected [Sealed] card to survive time-loop rewind");
+
+    // Enable piggyback mode via CLI
+    sandbox.info.actionCount = 3;
+    callHook("input", "/ec --piggyback");
+    const pbOnOut = callHook("output", "");
+    assert(pbOnOut.includes("/EC piggyback -> Piggyback mode set to: on"),
+        `Expected piggyback on confirmation, got: ${pbOnOut}`);
+    assert.strictEqual(sandbox.state.AutoCards.config.piggybackMode, true);
+
+    // Queue Lyra via /ec "Lyra" -p -> context mounts piggyback prompt on SysTask
+    sandbox.info.actionCount = 4;
+    callHook("input", '/ec "Lyra" -p');
+    callHook("output", "");
+    sandbox.info.actionCount = 5;
+    callHook("context", "World Lore:\nRecent Story:\nLyra studies the sea chart.", false);
+    const taskCard = sandbox.storyCards.find(c => c.type === "SysTask");
+    assert(taskCard && taskCard.entry.includes("# THIS TURN'S STORY CARD FOR Lyra"),
+        `Expected piggyback prompt in SysTask card, got: ${taskCard && taskCard.entry}`);
+    assert(taskCard.entry.includes("(card = `"),
+        "Expected piggyback prompt to instruct (card = `...`) tag");
+
+    // LLM replies with piggyback tag + story prose -> tag stripped, Lyra card created
+    const storyOut = callHook("output", "(card = `Lyra is a sharp-eyed cartographer.`)\n\nShe unrolls the parchment across the table.");
+    assert.strictEqual(storyOut.trim(), "She unrolls the parchment across the table.",
+        `Expected (card = ...) tag stripped from story output, got: ${storyOut}`);
+    const lyraCard = sandbox.storyCards.find(c => c.title === "Lyra");
+    assert(lyraCard && lyraCard.entry.includes("Lyra is a sharp-eyed cartographer."),
+        `Expected Lyra card created from piggyback output, got: ${lyraCard && lyraCard.entry}`);
+    assert.strictEqual(taskCard.entry, "", "Expected SysTask card cleared after piggyback output");
+
+    // Disable piggyback mode via CLI
+    sandbox.info.actionCount = 6;
+    callHook("input", "/ec --piggyback off");
+    const pbOffOut = callHook("output", "");
+    assert(pbOffOut.includes("/EC piggyback -> Piggyback mode set to: off"),
+        `Expected piggyback off confirmation, got: ${pbOffOut}`);
+    assert.strictEqual(sandbox.state.AutoCards.config.piggybackMode, false);
+
+    console.log("   ✔ Test 15 passed: TimeLoop card rewind & optional Piggyback mode (/ec --piggyback) verified");
+}
+
+// =========================================================================
+// Test 16: /ec redo matches cards without {title: ...} via trigger keys or underscore/partial titles
+// =========================================================================
+{
+    const { sandbox, callHook } = createEnv();
+    sandbox.info.maxChars = 16000;
+    callHook("context", "Init", false);
+    sandbox.state.AutoCards.config.doAC = true;
+
+    // Card with first_name_last_name title, first_name in triggers, NO {title: ...} in entry
+    sandbox.storyCards.push({
+        title: "Elena_Vance",
+        keys: "elena, elena_vance",
+        type: "Person",
+        entry: "A quiet archivist who keeps ledgers in the cellar.",
+        description: ""
+    });
+    sandbox.storyCards.push({
+        title: "first_name last_name",
+        keys: "first_name",
+        type: "Person",
+        entry: "A mysterious traveler with no title header.",
+        description: ""
+    });
+
+    sandbox.info.actionCount = 2;
+    const redoIn1 = callHook("input", "/ec redo elena");
+    const redoOut1 = callHook("output", "");
+    const redoMsg1 = redoIn1 + "\n" + redoOut1;
+    assert(redoMsg1.includes("Success!"),
+        `Expected /ec redo elena to match Elena_Vance via trigger key, got: ${redoMsg1}`);
+    assert(/elena[\s_]vance/i.test(sandbox.state.AutoCards.generation.pending[0].title),
+        `Expected redo to preserve Elena Vance title, got: ${sandbox.state.AutoCards.generation.pending[0].title}`);
+
+    // Abort first pending redo so we can test the second card
+    sandbox.info.actionCount = 3;
+    callHook("input", "/ec --abort");
+    callHook("output", "");
+
+    sandbox.info.actionCount = 4;
+    const redoIn2 = callHook("input", "/ec redo first_name");
+    const redoOut2 = callHook("output", "");
+    const redoMsg2 = redoIn2 + "\n" + redoOut2;
+    assert(redoMsg2.includes("Success!"),
+        `Expected /ec redo first_name to match 'first_name last_name', got: ${redoMsg2}`);
+    assert(/first[\s_]name last[\s_]name/i.test(sandbox.state.AutoCards.generation.pending[0].title),
+        `Expected redo to preserve first_name last_name title, got: ${sandbox.state.AutoCards.generation.pending[0].title}`);
+
+    // Unquoted multi-word Given Surname redo (/ec redo Given Surname)
+    sandbox.info.actionCount = 5;
+    callHook("input", "/ec --abort");
+    callHook("output", "");
+    sandbox.storyCards.push({
+        title: "Marcus Vance",
+        keys: "Marcus Vance",
+        type: "Person",
+        entry: "A veteran dockmaster.",
+        description: ""
+    });
+    sandbox.info.actionCount = 6;
+    const redoIn3 = callHook("input", "/ec redo Marcus Vance");
+    const redoOut3 = callHook("output", "");
+    const redoMsg3 = redoIn3 + "\n" + redoOut3;
+    assert(redoMsg3.includes("Success!"),
+        `Expected unquoted /ec redo Marcus Vance to succeed, got: ${redoMsg3}`);
+    assert.strictEqual(sandbox.state.AutoCards.generation.pending[0].title, "Marcus Vance");
+
+    console.log("   ✔ Test 16 passed: /ec redo matches cards without {title: ...} via trigger keys & underscore/partial titles");
+}
+
 console.log("\n==================================================================");
-console.log("  🎉 ALL 13 ENTITY-CARDS CONTENT & SYSCONFIG TESTS PASSED (100%)");
+console.log("  🎉 ALL 16 ENTITY-CARDS CONTENT & SYSCONFIG TESTS PASSED (100%)");
 console.log("==================================================================\n");
