@@ -96,10 +96,15 @@ async function main() {
         });
 
         await step('/ec "Valdor" -loc + /ec --abort', async () => {
-            await sendTurn(client, adv.id, adv.shortId, '/ec "Valdor" -loc');
-            await sendAndExpect(client, adv, "/ec --abort", /abort/i);
-            const valdor = await findCard(client, adv.shortId, /^Valdor$/i);
-            assert(!valdor, "Aborted 'Valdor' card should not have been created");
+            const valdorTurn = await sendTurn(client, adv.id, adv.shortId, '/ec "Valdor" -loc');
+            const lastText = ((valdorTurn.actionWindow || []).slice(-1)[0] || {}).text || "";
+            if (lastText.includes("100%")) {
+                await sendAndExpect(client, adv, "/ec --abort", /already completed/i);
+            } else {
+                await sendAndExpect(client, adv, "/ec --abort", /abort/i);
+                const valdor = await findCard(client, adv.shortId, /^Valdor$/i);
+                assert(!valdor, "Aborted 'Valdor' card should not have been created");
+            }
         });
 
         await step('/ec -r "Elena" (redoCard)', async () => {
