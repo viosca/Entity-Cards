@@ -794,6 +794,72 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     console.log("   ✔ Test 16 passed: /ec redo matches cards without {title: ...} via trigger keys & underscore/partial titles");
 }
 
+// =========================================================================
+// Test 17: Container class integration & containerizeForeignContext in onContext
+// =========================================================================
+{
+    const { sandbox, callHook } = createEnv();
+    sandbox.info.maxChars = 16000;
+    assert.strictEqual(typeof sandbox.Container, "function", "Bundled Container class must be exported");
+
+    sandbox.storyCards.push({
+        type: "Bonds",
+        title: "Elena",
+        keys: "elena",
+        entry: "> Tie: Ally\n> Standing: Trusted",
+        description: ""
+    });
+    sandbox.storyCards.push({
+        type: "Person",
+        title: "Marcus",
+        keys: "marcus",
+        entry: "{ Entity: Marcus\nA scarred dockmaster.\n}",
+        description: ""
+    });
+
+    callHook("context", "Init", false);
+    callHook("output", "");
+    assert.strictEqual(sandbox.state.AutoCards.config.containerizeForeignContext, false,
+        "containerizeForeignContext should default to false");
+
+    // When disabled: foreign card stays unwrapped
+    const [ctxOff] = callHook("context", [
+        "World Lore:",
+        "> Tie: Ally\n> Standing: Trusted",
+        "{ Entity: Marcus\nA scarred dockmaster.\n}",
+        "",
+        "Recent Story:",
+        "Elena nods."
+    ].join("\n"), false);
+    callHook("output", "");
+    assert(!ctxOff.includes("{ Bonds: Elena"), "When disabled, foreign card must not be wrapped");
+
+    // Enable via SysConfig card -> foreign card wrapped cleanly under rewritten ECContextHeader
+    const acCard = sandbox.storyCards.find(c => c.type === "SysConfig" && c.title.startsWith("Auto-Cards"));
+    acCard.entry = acCard.entry.replace(
+        "> Containerize foreign lore in context: false",
+        "> Containerize foreign lore in context: true"
+    );
+    sandbox.info.actionCount = 2;
+    const [ctxOn] = callHook("context", [
+        "World Lore:",
+        "> Tie: Ally\n> Standing: Trusted",
+        "{ Entity: Marcus\nA scarred dockmaster.\n}",
+        "",
+        "Recent Story:",
+        "Elena nods."
+    ].join("\n"), false);
+    assert(ctxOn.includes("Named Entities (NER):"), `Expected ECContextHeader rewrite, got:\n${ctxOn}`);
+    assert(ctxOn.includes("{ Bonds: Elena\n> Tie: Ally\n> Standing: Trusted\n}"),
+        `Expected foreign Bonds card wrapped in context, got:\n${ctxOn}`);
+    assert(!ctxOn.includes("{ Person: Marcus"),
+        "Already containerized Marcus card must not be double-wrapped");
+    assert(ctxOn.endsWith("Recent Story:\nElena nods."),
+        "Recent Story must remain untouched");
+
+    console.log("   ✔ Test 17 passed: Container class integration & containerizeForeignContext verified");
+}
+
 console.log("\n==================================================================");
-console.log("  🎉 ALL 16 ENTITY-CARDS CONTENT & SYSCONFIG TESTS PASSED (100%)");
+console.log("  🎉 ALL 17 ENTITY-CARDS CONTENT & SYSCONFIG TESTS PASSED (100%)");
 console.log("==================================================================\n");

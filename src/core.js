@@ -482,6 +482,10 @@ function AutoCards(inHook, inText, inStop) {
     let DEFAULT_PIGGYBACK_MODE = false
     // (true or false)
 
+    // Containerize uncontainerized third-party/user Story Cards inside World Lore context?
+    let DEFAULT_CONTAINERIZE_FOREIGN_CONTEXT = false
+    // (true or false)
+
 
     /* =========================================================================
      * 2. ENTITY CARDS (*EC) UNIQUE SETTINGS (Active in "entity" mode)
@@ -2799,6 +2803,9 @@ description: {1 concise sentence narrative summary}
                 if (parseConfig("piggybackcardgenerationonstoryturns", "boolean", "piggybackMode")) {
                     notify("Piggyback card generation mode: \"" + cfg + "\"");
                 }
+                if (parseConfig("containerizeforeignloreincontext", "boolean", "containerizeForeignContext")) {
+                    notify("Foreign lore context containerization: \"" + cfg + "\"");
+                }
                 if (parseConfig("trimcardphrasefrag", "boolean", "trimPhraseFragCards")) { 
                     notify("Trimming story card phrase frag: \"" + cfg + "\"");
                 }
@@ -3837,6 +3844,14 @@ description: {1 concise sentence narrative summary}
             }
             if ((AC.config.operatingMode === "entity") && (AC.config.ECContextHeader)) {
                 context = context.replace(/^World Lore:$/m, AC.config.ECContextHeader);
+            }
+            if (AC.config.containerizeForeignContext && typeof globalThis.AIDStdio?.wrapContextLore === "function") {
+                context = globalThis.AIDStdio.wrapContextLore(
+                    context,
+                    storyCards,
+                    { style: "brace" },
+                    { isSystemCard: c => !c || c.type === SYS_CONFIG_TYPE || c.type === SYS_TASK_TYPE || isProtectedInteropCard(c) }
+                );
             }
             CODOMAIN.initialize(context);
             function isolateMemories(memoriesText) {
@@ -5461,7 +5476,19 @@ description: {1 concise sentence narrative summary}
             return AC.config.SCContainerAIBeginSentinel.length + AC.config.SCContainerAIEndSentinel.length;
         }
         static SCEntryMaxLen = 2000;
+        static getSCContainer() {
+            const Ctor = (typeof globalThis !== "undefined" && typeof globalThis.Container === "function") ? globalThis.Container : null;
+            if (!Ctor) return null;
+            return new Ctor({
+                open: AC.config.SCContainerOpen,
+                close: AC.config.SCContainerClose,
+                maxLen: Internal.SCEntryMaxLen,
+                clip: limitString
+            });
+        }
         static SCContainerIsWrapped(content) {
+            const c = Internal.getSCContainer();
+            if (c) return c.isWrapped(content);
             const open = Internal.escapeRegExp(AC.config.SCContainerOpen); //
             const openRegex = new RegExp(`^\\s*${open}\\s*`, 'i'); //
             return openRegex.test(content);
@@ -5475,6 +5502,8 @@ description: {1 concise sentence narrative summary}
             }
             // If containerizing is on, limit the contained content so the wrapper fits and return it.
             if (AC.config.SCContainerize) {
+                const c = Internal.getSCContainer();
+                if (c) return c.wrap(content);
                 content = limitString(content, Internal.SCEntryMaxLen - Internal.SCContainerWrapSize());
                 content = AC.config.SCContainerOpen + content + AC.config.SCContainerClose; 
                 //log("SCContainerWrap wrapped out:content: ", wrappedContent);
@@ -5487,6 +5516,8 @@ description: {1 concise sentence narrative summary}
         static SCContainerUnwrap(content) {
             //log("SCContainerUnwrap in:content: ", content);
             if (AC.config.SCContainerize) { //
+                const c = Internal.getSCContainer();
+                if (c) return c.unwrap(content);
                 const open = Internal.escapeRegExp(AC.config.SCContainerOpen); //
                 const close = Internal.escapeRegExp(AC.config.SCContainerClose); //
 
@@ -6267,6 +6298,8 @@ description: {1 concise sentence narrative summary}
             rewindOnTimeLoop: check(DEFAULT_REWIND_ON_TIME_LOOP, true),
             // Piggyback card generation onto normal story turns via (card = `...`) tags?
             piggybackMode: check(DEFAULT_PIGGYBACK_MODE, false),
+            // Containerize uncontainerized third-party/user Story Cards inside World Lore context?
+            containerizeForeignContext: check(DEFAULT_CONTAINERIZE_FOREIGN_CONTEXT, false),
 
             // Card cleanup
             trimPhraseFragCards: check(DEFAULT_EC_TRIM_PHRASE_FRAG_CARDS, true),
@@ -6487,6 +6520,7 @@ description: {1 concise sentence narrative summary}
             "> Filter possessive places from auto-detection: " + AC.config.filterPossessivePlaces,
             "> Rewind auto-cards on time loop: " + AC.config.rewindOnTimeLoop,
             "> Piggyback card generation on story turns: " + AC.config.piggybackMode,
+            "> Containerize foreign lore in context: " + AC.config.containerizeForeignContext,
             "> Trim story phrase frag: " + AC.config.trimPhraseFragStory,
             "> Trim story quote frag: " + AC.config.trimDelimiterFragStory,
             "> Strip story asterisks: " + AC.config.stripAsterisksStory,
