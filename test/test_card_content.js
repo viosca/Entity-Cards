@@ -733,20 +733,20 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     callHook("context", "Init", false);
     sandbox.state.AutoCards.config.doAC = true;
 
-    // Card with first_name_last_name title, first_name in triggers, NO {title: ...} in entry
+    // EC cards with first_name_last_name title, first_name in triggers, NO {title: ...} in entry
     sandbox.storyCards.push({
         title: "Elena_Vance",
         keys: "elena, elena_vance",
         type: "Person",
         entry: "A quiet archivist who keeps ledgers in the cellar.",
-        description: ""
+        description: "{updates: true, limit: 3200}"
     });
     sandbox.storyCards.push({
         title: "first_name last_name",
         keys: "first_name",
         type: "Person",
         entry: "A mysterious traveler with no title header.",
-        description: ""
+        description: "{updates: true, limit: 3200}"
     });
 
     sandbox.info.actionCount = 2;
@@ -781,7 +781,7 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
         keys: "Marcus Vance",
         type: "Person",
         entry: "A veteran dockmaster.",
-        description: ""
+        description: "{updates: true, limit: 3200}"
     });
     sandbox.info.actionCount = 6;
     const redoIn3 = callHook("input", "/ec redo Marcus Vance");
@@ -794,6 +794,58 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     console.log("   ✔ Test 16 passed: /ec redo matches cards without {title: ...} via trigger keys & underscore/partial titles");
 }
 
+// =========================================================================
+// Test 17: /ec --redo non-EC guard & /ec --convert (-c) with --notes (-N)
+// =========================================================================
+{
+    const { sandbox, callHook } = createEnv();
+    sandbox.info.maxChars = 16000;
+    callHook("context", "Init", false);
+    callHook("output", "");
+
+    sandbox.storyCards.push({
+        title: "Mira Solis",
+        keys: "mira, mira solis",
+        type: "character",
+        entry: "A clockmaker with brass spectacles.",
+        description: "Secretly repairs forbidden automatons."
+    });
+    sandbox.storyCards.push({
+        title: "Gideon",
+        keys: "gideon",
+        type: "Person",
+        entry: "{ Entity: Gideon\nA dockside guard.\n}",
+        description: "{updates: true, limit: 3200}"
+    });
+
+    // 1. /ec --redo on non-EC card must refuse cleanly and keep card intact
+    sandbox.info.actionCount = 2;
+    const redoErr = callHook("input", "/ec --redo Mira Solis") + "\n" + callHook("output", "");
+    assert(redoErr.includes("non-Entity-Cards Story Card already exists"),
+        `Expected non-EC error on /ec --redo, got: ${redoErr}`);
+    assert(redoErr.includes("--convert"), "Error should suggest --convert");
+    assert(sandbox.storyCards.some(c => c.title === "Mira Solis" && c.entry === "A clockmaker with brass spectacles."),
+        "Non-EC card must remain untouched after refused redo");
+
+    // 2. /ec --convert on already-EC card must refuse cleanly
+    sandbox.info.actionCount = 3;
+    const convEcErr = callHook("input", "/ec --convert Gideon") + "\n" + callHook("output", "");
+    assert(convEcErr.includes("already an Entity-Cards card"),
+        `Expected already-EC error on /ec --convert Gideon, got: ${convEcErr}`);
+
+    // 3. /ec -c "Mira Solis" -N converts non-EC card and includes Notes in prompt
+    sandbox.info.actionCount = 4;
+    const convOk = callHook("input", '/ec -c "Mira Solis" -N') + "\n" + callHook("output", "");
+    assert(convOk.includes("/EC convert {Mira Solis} -> Success!"),
+        `Expected /ec -c -N to succeed, got: ${convOk}`);
+    const pendingMira = sandbox.state.AutoCards.generation.pending[0];
+    assert(pendingMira && pendingMira.title === "Mira Solis", "Expected Mira Solis queued for conversion");
+    assert(pendingMira.prompt.includes("Secretly repairs forbidden automatons."),
+        `Expected -N/--notes to include card description in prompt, got: ${pendingMira.prompt}`);
+
+    console.log("   ✔ Test 17 passed: /ec --redo non-EC guard & /ec --convert (-c) with --notes (-N) verified");
+}
+
 console.log("\n==================================================================");
-console.log("  🎉 ALL 16 ENTITY-CARDS CONTENT & SYSCONFIG TESTS PASSED (100%)");
+console.log("  🎉 ALL 17 ENTITY-CARDS CONTENT & SYSCONFIG TESTS PASSED (100%)");
 console.log("==================================================================\n");

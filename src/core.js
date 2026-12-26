@@ -971,6 +971,8 @@ description: {1 concise sentence narrative summary}
         header:  { type: "string" },
         redo:    { short: "r", type: "string", optionalArg: true },
         redoAll: { short: "R", aliases: ["redo-all"], type: "boolean" },
+        convert: { short: "c", type: "string", optionalArg: true },
+        notes:   { short: "N", type: "boolean" },
 
         // Entity Types
         person:       { short: "p", aliases: ["char", "character", "npc", "who"], type: "typeFlag", entityType: "Person" },
@@ -995,6 +997,9 @@ description: {1 concise sentence narrative summary}
         let title = res.target;
         if (typeof res.flags.redo === "string") {
             title = title ? (res.flags.redo + " " + title) : res.flags.redo;
+        }
+        if (typeof res.flags.convert === "string") {
+            title = title ? (res.flags.convert + " " + title) : res.flags.convert;
         }
         return {
             flags: res.flags,
@@ -5738,7 +5743,8 @@ description: {1 concise sentence narrative summary}
             }
             AC.generation.pending[AC.generation.pending.length - 1].prompt = ((
                 removeAutoProps(oldCard.entry) + "\n\n" +
-                removeAutoProps(isolateNotesAndMemories(oldCard.description)[1])
+                removeAutoProps(isolateNotesAndMemories(oldCard.description)[1]) + "\n\n" +
+                (newInfo ? String(newInfo).trim() : "")
             ).trimEnd() + "\n\n" + AC.generation.pending[AC.generation.pending.length - 1].prompt).trim();
             return true;
         }
@@ -7044,7 +7050,7 @@ description: {1 concise sentence narrative summary}
                 logEvent(`/${cmdPrefix}`);
             } else {
                 const cli = parseCommandLine(requestTitle);
-                if (cli.flags.version || cli.flags.help || cli.flags.info || cli.flags.abort || cli.flags.scan || cli.flags.manual || cli.flags.auto || cli.flags.piggyback !== undefined || cli.flags.trigger !== undefined || cli.flags.playerCards !== undefined || cli.flags.mode !== undefined || cli.flags.preset !== undefined || cli.flags.header !== undefined || cli.flags.redoAll || (!cli.title && (cli.flags.entityType || cli.flags.redo))) {
+                if (cli.flags.version || cli.flags.help || cli.flags.info || cli.flags.abort || cli.flags.scan || cli.flags.manual || cli.flags.auto || cli.flags.piggyback !== undefined || cli.flags.trigger !== undefined || cli.flags.playerCards !== undefined || cli.flags.mode !== undefined || cli.flags.preset !== undefined || cli.flags.header !== undefined || cli.flags.redoAll || (!cli.title && (cli.flags.entityType || cli.flags.redo || cli.flags.convert))) {
                     isGetoptCommand = true;
                 } else if (!cli.flags.next) {
                     isCardGenCommand = true;
@@ -7074,6 +7080,7 @@ description: {1 concise sentence narrative summary}
                             + `  /${cmdPrefix.toLowerCase()} --manual | --auto       Set card creation trigger (or --trigger <auto|manual>)\n`
                             + `  /${cmdPrefix.toLowerCase()} -r, --redo <Title>      Regenerate an existing card (or legacy "redo <Title>")\n`
                             + `  /${cmdPrefix.toLowerCase()} -R, --redo-all          Regenerate all automatic story cards (or legacy "redo all")\n`
+                            + `  /${cmdPrefix.toLowerCase()} -c, --convert <Title> [-N] Convert a non-EC card to Entity-Cards (-N includes Notes)\n`
                             + `  /${cmdPrefix.toLowerCase()} -a, --abort, cancel     Terminate active card generation\n`
                             + `  /${cmdPrefix.toLowerCase()} -m, --mode <mode>       Switch mode: entity | classic\n`
                             + `  /${cmdPrefix.toLowerCase()} -P, --preset <name>     Switch schema: standard | lite | authoring | custom\n`
@@ -7375,6 +7382,9 @@ description: {1 concise sentence narrative summary}
                         } else if (cli.flags.redo) {
                             result += `/${cmdPrefix} redo -> Missing card title to regenerate.\n\n`;
                             logEvent(`/${cmdPrefix} redo missing title`);
+                        } else if (cli.flags.convert) {
+                            result += `/${cmdPrefix} convert -> Missing card title to convert.\n\n`;
+                            logEvent(`/${cmdPrefix} convert missing title`);
                         } else {
                             AC.generation.cooldown = 0;
                             result += `/${cmdPrefix} -> Card generation triggered!\n\n`;
@@ -7382,13 +7392,14 @@ description: {1 concise sentence narrative summary}
                         }
                     } else {
                         const isRedo = !!cli.flags.redo;
+                        const isConvert = !!cli.flags.convert;
                         const request = {
                             title: rawTitle,
                             ...(cli.flags.entityType ? { entityType: cli.flags.entityType, type: cli.flags.entityType } : {})
                         };
                         if (!requestDetails) {
                             submitRequest("");
-                        } else if (!requestEntry || isRedo) {
+                        } else if (!requestEntry || isRedo || isConvert) {
                             request.entryPromptDetails = requestDetails;
                             submitRequest(" / {" + requestDetails + "}");
                         } else {
@@ -7397,14 +7408,45 @@ description: {1 concise sentence narrative summary}
                             submitRequest(" / {" + requestDetails + "} / {" + requestEntry + "}");
                         }
                         result += "\n\n";
+                        function isECCard(card) {
+                            if (!card || typeof card !== "object") return false;
+                            if (/{updates:\s*(?:true|false),\s*limit:\s*\d+}/i.test(String(card.description || ""))) return true;
+                            const unwrapped = Internal.SCContainerUnwrap(String(card.entry || ""));
+                            if (unwrapped.startsWith("{title: ")) return true;
+                            if (/^\s*\{\s*Entity\s*:/i.test(String(card.entry || ""))) return true;
+                            return false;
+                        }
                         function submitRequest(extra) {
                             request.isManual = true;
                             O.f(request);
                             const [type, success, failReason] = (function() {
-                                if (isRedo) {
+                                if (isConvert) {
+                                    const matchingCard = getIntendedCard(request.title)[0];
+                                    if (!matchingCard) {
+                                        return [" convert", false, "No matching Story Card found for \"" + request.title + "\""];
+                                    }
+                                    if (matchingCard.type === SYS_CONFIG_TYPE || matchingCard.type === SYS_TASK_TYPE || isProtectedInteropCard(matchingCard)) {
+                                        return [" convert", false, "Cannot convert protected or system Story Card \"" + matchingCard.title + "\""];
+                                    }
+                                    if (isECCard(matchingCard)) {
+                                        return [" convert", false, "\"" + matchingCard.title + "\" is already an Entity-Cards card. Use /" + cmdPrefix + " --redo (-r) to regenerate it."];
+                                    }
+                                    let notesDetails = "";
+                                    if (cli.flags.notes) {
+                                        const rawNotes = String(matchingCard.description || "").trim();
+                                        if (rawNotes) {
+                                            notesDetails = "Card Notes:\n" + rawNotes;
+                                        }
+                                    }
+                                    const ok = Internal.redoCard(request, true, notesDetails);
+                                    return [" convert", ok, ok ? "" : getCardRejectionReason(request.title, true)];
+                                } else if (isRedo) {
                                     const matchingCard = getIntendedCard(request.title)[0];
                                     if (!matchingCard) {
                                         return [" redo", false, "No matching Story Card found for \"" + request.title + "\""];
+                                    }
+                                    if (!isECCard(matchingCard)) {
+                                        return [" redo", false, "A non-Entity-Cards Story Card already exists for \"" + matchingCard.title + "\". Use /" + cmdPrefix + " --convert (-c) to convert it."];
                                     }
                                     const ok = Internal.redoCard(request, true, "");
                                     return [" redo", ok, ok ? "" : getCardRejectionReason(request.title, true)];
