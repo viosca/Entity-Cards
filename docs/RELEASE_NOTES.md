@@ -80,15 +80,15 @@ When your adventure starts, two persistent `SysConfig` story cards are created (
 
 ### Update Title
 ```text
-v3.1.0 — Shell FD Redirections, Generic CSCP InteropPort & EC::<OP> Toasts
+v3.1.0 — Multi-Name Keys, --convert / -C, -k / -L, Containerization, FD 0–4 & CSCP InteropPort
 ```
 
 ### Update Body
 ```markdown
-• Added shared `AIDStdio` (`FD 0–4`: `0>null`, `>toast(actor)`, `>llm`, `>-toast`, `>+action`, `2>null`, `>>card`, `4>card`) across all `/ec` and `/ac` commands.
-• Added Multiplayer `playerCardMode` (`readonly` | `memories-only` | `full`) across 6 generation/update boundaries plus player metadata brace stashing.
-• Extracted `LSIv2` into standalone `aid-lsi` so `Entity Cards` remains `eval()`-free while preserving full in-game Story Card scripting in its own slot.
-• Added generic CSCP `InteropPort` (`HandoverGuard` + `cscp-interop`) with Dec 20 ecosystem guards (`Neme.sys v2`, `Mundus`, `Stats`, `Return by Death`, `Inner Self v4` / `Animus v2`) and structured `EC::<OP>` toasts.
+• Added Person-scoped multi-name trigger generation (`*word` focus, `(*nickname)` inline syntax, `{key: ...}` persistence, honorific preservation), `Name: Role` / `Name # Comment` UI title comments (`titleCommentMarker`), and `${...}` placeholder protection.
+• Added `-k` / `--keys` (instant trigger regeneration), `-L` / `--length` (`200–2000` entry cap), `-c` / `--convert` (`-N` / `--notes`, preserving originals), and `-C` / `--convert-all` (`--convert --all`, skipping EC/system/CSCP cards).
+• Added `Container` integration & optional `containerizeForeignContext` to wrap foreign Story Card lore cleanly in `onModelContext` under `ECContextHeader`.
+• Added shared `AIDStdio` (`FD 0–4`), Multiplayer `playerCardMode` (`readonly` | `memories-only` | `full`), standalone `aid-lsi` extraction, generic CSCP `InteropPort` (`HandoverGuard` + `cscp-interop`), and structured `EC::<OP>` toasts.
 ```
 
 ---
@@ -98,10 +98,10 @@ v3.1.0 — Shell FD Redirections, Generic CSCP InteropPort & EC::<OP> Toasts
 📇 **Entity Cards (NER) v3.1.0 Released**
 
 **What's New:**
-• **Shared `AIDStdio` (`FD 0–4`):** Route `/ec` and `/ac` commands with `0>null`, `>toast(actor)`, `>llm`, `>-toast`, `>+action`, `2>null`, `>>card`, or `4>card`.
-• **Multiplayer `playerCardMode` (`AIDMp`):** Protects player-maintained Story Cards (`readonly` | `memories-only` | `full`) with actor-scoped toasts.
-• **Standalone `LSIv2` Extraction:** `LSIv2` moved to its own `aid-lsi` slot (<https://github.com/viosca/aid-lsi>), keeping `Entity Cards` `eval()`-free.
-• **Generic CSCP `InteropPort` & Dec 20 Guards:** Coexists cleanly with `Inner Entity`, `AID-Modules`, and 3rd-party modules (`BONDS`, `Neme.sys v2`, `Mundus`, `STATS`, `Return by Death`).
+• **Multi-Name Keys & Title Syntax:** Person-scoped full-name + focus-word triggers (`*word`, `(*nickname)`, `Name: Role` / `Name # Comment`), honorific preservation, and `{key: ...}` persistence.
+• **New Commands (`-k`, `-L`, `-c`, `-C`):** Instant `/ec -k` trigger regen, `-L <200-2000>` length cap, `/ec -c <Title> [-N]` (keeps original), and `/ec -C` (`--convert --all`).
+• **`Container` Context Wrapping & `AIDStdio` (`FD 0–4`):** Optional `containerizeForeignContext` for foreign lore + `0>null`, `>toast(actor)`, `>llm`, `>-toast`, `>+action`, `>>card`, `4>card`.
+• **Multiplayer `playerCardMode`, `aid-lsi` & CSCP `InteropPort`:** Protects player cards, keeps `Entity Cards` `eval()`-free, and coexists cleanly with `Inner Entity`, `AID-Modules`, `BONDS`, `Neme.sys v2`, `Mundus`, `STATS`, and `Return by Death`.
 
 🔗 **AI Dungeon:** <https://play.aidungeon.com/scenario/05_w3s9zrrvt>
 🔗 **GitHub:** <https://github.com/viosca/Entity-Cards>
@@ -124,7 +124,7 @@ v3.1.0 — Shell FD Redirections, Generic CSCP InteropPort & EC::<OP> Toasts
 
 ### Reddit Title
 ```text
-[Release] Entity Cards (NER) v3.1.0 — Shared FD 0–4 Redirections, Multiplayer Player-Card Modes & Standalone LSIv2
+[Release] Entity Cards (NER) v3.1.0 — Multi-Name Keys, --convert/-C, -k/-L, Containerization, FD 0–4 & Multiplayer Modes
 ```
 
 ### Reddit Body
@@ -132,10 +132,11 @@ v3.1.0 — Shell FD Redirections, Generic CSCP InteropPort & EC::<OP> Toasts
 **Entity Cards (NER) v3.1.0** is now live!
 
 ### What's New
-* **Shared `AIDStdio` (`FD 0–4`):** Use `0>null`, `>toast(actor)`, `>llm`, `>-toast`, `>+action`, `2>null`, `>>card`, and `4>card` on any `/ec` or `/ac` command.
-* **Multiplayer `playerCardMode` (`AIDMp`):** Supports `readonly`, `memories-only`, and `full` modes across 6 generation/update boundaries so scripts don't overwrite player-owned cards.
-* **Standalone `LSIv2` (`aid-lsi`):** Extracted `LSIv2` into a dedicated standalone slot (https://github.com/viosca/aid-lsi), keeping `Entity Cards` completely `eval()`-free.
-* **Generic CSCP `InteropPort` & Structured `EC::<OP>` Toasts:** Respects `turnHold` and `foreignPatterns` with Dec 20 ecosystem guards (`BONDS`, `Neme.sys v2`, `Mundus`, `STATS`, `Return by Death`).
+* **Multi-Name Person Keys & Title Syntax:** Person cards seed the full name first followed by expanded focus-word triggers, supporting `*word` focus markers, `(*nickname)` inline nicknames, `Name: Role` / `Name # Comment` UI title comments, honorific preservation, `{key: ...}` persistence, and `${...}` placeholder protection.
+* **Commands `-k`, `-L`, `-c`, & `-C`:** Instant `/ec -k` trigger regeneration, `-L <200-2000>` entry length cap, `/ec -c <Title> [-N]` non-EC conversion (preserving originals), and `/ec -C` (`--convert --all`).
+* **`Container` Context Wrapping:** Optional `containerizeForeignContext` wraps unwrapped foreign Story Card lore cleanly under `ECContextHeader` in `onModelContext`.
+* **Shared `AIDStdio` (`FD 0–4`) & Multiplayer `playerCardMode`:** Use `0>null`, `>toast(actor)`, `>llm`, `>-toast`, `>+action`, `2>null`, `>>card`, and `4>card`, plus `readonly` / `memories-only` / `full` protection across 6 generation/update boundaries.
+* **Standalone `LSIv2` (`aid-lsi`) & CSCP `InteropPort`:** Keeps `Entity Cards` `eval()`-free and coexists cleanly with `Inner Entity`, `AID-Modules`, `BONDS`, `Neme.sys v2`, `Mundus`, `STATS`, and `Return by Death`.
 
 🔗 **GitHub (MIT, unminified):** https://github.com/viosca/Entity-Cards
 ```
