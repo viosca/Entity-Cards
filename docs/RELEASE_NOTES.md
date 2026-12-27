@@ -97,11 +97,11 @@ v3.2.0 — Multi-Name Keys, --convert / -C, -k / -L, Containerization, FD 0–4 
 ```markdown
 📇 **Entity Cards (NER) v3.2.0 Released**
 
-**What's New:**
-• **Multi-Name Keys & Title Syntax:** Person-scoped full-name + focus-word triggers (`*word`, `(*nickname)`, `Name: Role` / `Name # Comment`), honorific preservation, and `{key: ...}` persistence.
-• **New Commands (`-k`, `-L`, `-c`, `-C`):** Instant `/ec -k` trigger regen, `-L <200-2000>` length cap, `/ec -c <Title> [-N]` (keeps original), and `/ec -C` (`--convert --all`).
-• **`Container` Context Wrapping & `AIDStdio` (`FD 0–4`):** Optional `containerizeForeignContext` for foreign lore + `0>null`, `>toast(actor)`, `>llm`, `>-toast`, `>+action`, `>>card`, `4>card`.
-• **Multiplayer `playerCardMode`, `aid-lsi` & CSCP `InteropPort`:** Protects player cards, keeps `Entity Cards` `eval()`-free, and coexists cleanly with `Inner Entity`, `AID-Modules`, `BONDS`, `Neme.sys v2`, `Mundus`, `STATS`, and `Return by Death`.
+**What's New (since v3.1.0):**
+• **Multi-Name Person Keys & Title Syntax:** Person cards seed the full name first followed by expanded focus-word triggers (`*word` focus, `(*nickname)` inline syntax, `Name: Role` / `Name # Comment` UI labels, `{key: ...}` persistence, honorific preservation, and `${...}` placeholder protection).
+• **New Commands (`-k`, `-L`, `-c`, `-C`):** Instant `/ec -k` trigger regen, `-L <200-2000>` length cap, `/ec -c <Title> [-N]` (keeps original card), and `/ec -C` (`--convert --all`, skipping EC/system/CSCP cards).
+• **`Container` Context Wrapping:** Optional `containerizeForeignContext` wraps unwrapped foreign Story Card lore cleanly under `ECContextHeader` in `onModelContext`.
+• **Entity-Mode `isNamed()` Guard:** Stops auto-chopping role-labeled or multi-word entity titles in `entity` mode.
 
 🔗 **AI Dungeon:** <https://play.aidungeon.com/scenario/05_w3s9zrrvt>
 🔗 **GitHub:** <https://github.com/viosca/Entity-Cards>
