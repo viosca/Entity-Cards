@@ -4,6 +4,9 @@ All notable changes to **Entity-Cards** are documented in this file.
 
 ## [Unreleased]
 ### Added
+- **Multi-Name Person Triggers & Title Field Syntax:** Added Person-scoped `buildEntityKeys()`, `AC.config.keyFocusMarker` (`*word` and `(*nickname)` inline syntax, `{key: ...}` persistence in `card.description`, honorific preservation in manual titles), and `AC.config.titleCommentMarker` (`["rx::\\s+", "#"]`) so `Name: Role` / `Name # Comment` labels stay intact in `card.title` while `{title: ...}` and `keys` use the base name.
+- **Commands `-k`, `-L`, `-c`, & `-C`:** Added `-k`/`--keys` (instant in-place trigger regeneration), `-L`/`--length` (`200–2000` entry cap for create/redo/convert), `-c`/`--convert` with `-N`/`--notes` (preserving the original Story Card intact), and `-C`/`--convert-all` (`--convert --all`, skipping existing EC, system, and CSCP-protected cards).
+- **Placeholder & Mode Guards:** Protected `${...}` placeholders in `removeAutoProps()` and `getUsedTitles()`, and skipped `isNamed()` title-chopping in `entity` mode.
 - **Shell FD Redirections & `AIDStdio`:** Synced `aid-getopt` (`453fe4d`), migrated to shared `AIDStdio` (`library-aid-stdio.js`), and wired FD redirections (`0>null`, `>toast`, `>llm`, `>-toast`, `>+action`, `2>null`, `>>card`, `4>card`) on `/ec` and `/ac` (`751f369`).
 - **Multiplayer Player Card Modes (`AIDMp`):** Added `playerCardMode` (`readonly` | `memories-only` | `full`) across 6 generation/update boundaries plus `PLAYER_META_BRACE_RX` stashing.
 - **Standalone `LSIv2` Extraction:** Extracted `LSIv2` from `Entity-Cards` into standalone `aid-lsi` (`library-aid-lsi.js`).

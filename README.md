@@ -60,10 +60,14 @@ You can use either `/ec` or `/ac` in the AI Dungeon action input bar:
 |---|---|
 | `/ec` | Triggers immediate card generation if valid titles exist in recent turns |
 | `/ec <Title>` | Manually directs card generation for a specific title |
-| `/ec <Title> -<type>` | Generates a card with an explicit entity type flag (e.g. `/ec Smith -p` or `/ec -loc Tokyo`). Optimizes prompt to only that branch (~80% token savings)! |
+| `/ec <Title> [-<type>] [-L <n>]` | Generates a card with optional entity type (`-p`, `-loc`, etc.) and target entry length (`200–2000` chars) |
 | `/ec <Title> / {Details}` | Generates a card for a title with additional guidance details |
-| `/ec -r, --redo <Title> [ -<type> ]` | Regenerates an existing story card, optionally overriding its type (legacy alias: `/ec redo <Title>`) |
+| `/ec -r, --redo <Title> [ -<type> ]` | Regenerates an existing Entity-Cards card, optionally overriding its type or length (`-L`) (legacy alias: `/ec redo <Title>`) |
 | `/ec -R, --redo-all` | Regenerates all automatic story cards (legacy alias: `/ec redo all`) |
+| `/ec -c, --convert <Title> [-N] [-L <n>]` | Converts a non-EC Story Card into Entity-Cards while keeping the original card intact (`-N`/`--notes` includes Notes) |
+| `/ec -C, --convert-all [-N] [-L <n>]` | Converts all non-EC Story Cards (`--convert --all`), skipping existing EC, system, and CSCP-protected cards |
+| `/ec -k, --keys <Title>` | Regenerates a card's `keys` (Triggers) in-place without an LLM turn (supports `*word` / `(*nick)`) |
+| `/ec -L, --length <200-2000>` | Sets the max entry length cap for create, `--redo`, or `--convert` (aliases: `--limit`, `--entry-limit`) |
 | `/ec -a, --abort, cancel` | Terminates active card generation or memory compression in progress, resetting cooldowns and clearing task cards |
 | `/ec -m, --mode <mode>` | Switches engine mode: `-m entity` (NER, YAML schemas) or `-m classic` (prose prompt, bulleted lists) |
 | `/ec -P, --preset <name>` | Switches YAML schema preset: `-P standard`, `-P lite`, `-P authoring`, or `-P custom` |
@@ -76,6 +80,17 @@ You can use either `/ec` or `/ac` in the AI Dungeon action input bar:
 | `/ec -h, --help` | Displays command help listing and type flag shorthands |
 
 *(Classic `/ac` commands remain 100% compatible and functional. Because all options use standard POSIX `-` and `--` flags, character names like `"Info"`, `"Mode"`, `"Preset"`, or `"Help"` never collide with command flags. Any token enclosed in quotes is strictly protected as a title. All `/ec` and `/ac` commands also support shell FD redirections such as `0>null`, `>toast`, `>llm`, `>-toast`, and `>+action`.)*
+
+### Title Field Syntax (`*word`, `(*nickname)`, & `Name: Role` / `Name # Comment`)
+
+When manually creating, converting, or regenerating triggers for **Person** cards, the title field supports lightweight inline annotations while keeping clean Story Card entries and AI triggers:
+
+* **Multi-Name Person Triggers:** Multi-word Person cards (e.g. `/ec "Marcus Vale" -p`) place the full name first in `keys` followed by boundary-padded expansions of the focus word (up to the 100-character UI limit) so mentioning either `"Marcus Vale"` or `"Marcus"` triggers the card. Prefix honorifics/peerage (e.g. `Dr.`, `Mr.`, `Capt.`) are preserved in manual titles and skipped when selecting the default focus word.
+* **In-Title Focus Marker (`*word`):** Prefix a word with `*` (`AC.config.keyFocusMarker`, configurable; `null` or whitespace disables) to expand triggers on that specific word—e.g. `/ec "Dr. *John Alexander Bartholomew" -p` or `/ec "Robert *Randall Viosca" -p`. The `*` is stripped from `card.title` and saved as `{key: <word>}` in `card.description` so it persists across `--redo`, `--redo-all`, and `--keys`.
+* **Inline Key-Only Nickname (`(*nickname)`):** Wrap a marker-prefixed nickname in parentheses—e.g. `/ec "Robert Randall (*Randy) Viosca" -p`—to strip `(*Randy)` from `card.title` (`"Robert Randall Viosca"`), save `{key: Randy}`, and generate triggers on `Randy`. *(Normal parentheses without `*` are kept in the title as usual.)*
+* **Title Comments (`Name: Role` / `Name # Comment`):** Delimiters in `AC.config.titleCommentMarker` (default `["rx::\\s+", "#"]`, matching `": "` and `"#"`, so titles like `"Re:Zero"` are not split) keep the full `"Christine: Step Aunt"` or `"Marine # Ex girlfriend"` label in `card.title` for the Story Cards UI, while building `{title: ...}` and `keys` from the base name (`"Christine"`, `"Marine"`) and passing the comment as role context to the AI.
+
+See [docs/MULTI_NAME_TRIGGER_GENERATION.md](docs/MULTI_NAME_TRIGGER_GENERATION.md) for the full design and flowchart.
 
 ### Explicit Entity Type Flags (`-<type>`)
 

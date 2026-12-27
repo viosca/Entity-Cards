@@ -7377,6 +7377,7 @@ description: {1 concise sentence narrative summary}
                             + `  /${cmdPrefix.toLowerCase()} -v, --version           Show script build version & git hash\n`
                             + `  /${cmdPrefix.toLowerCase()} -h, --help              Show this command help\n\n`
                             + `Entity Types: -p, --person | -loc, --location | -org, --organization | -t, --thing | -e, --event\n`
+                            + `Title Syntax: *word (focus), (*nick) (key-only nickname), Name: Role / Name # Comment (UI label).\n`
                             + `Quotes: Any title enclosed in quotes (e.g. /${cmdPrefix.toLowerCase()} "Info" -org) is protected from flag collisions.\n\n`;
                         logEvent(`/${cmdPrefix} help`);
                     }

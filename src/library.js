@@ -8,8 +8,8 @@
 //
 //                        Entity Cards (Ver.3_1_0)
 //
-//   Build Generation: 2026-12-27 08:01:48 UTC
-//   Git Commit:       ada4978
+//   Build Generation: 2026-12-27 09:03:24 UTC
+//   Git Commit:       d1cc802
 //   Submodules:       AID-Getopt: 14635c6
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2026-12-27 08:01:48 UTC
+- Build Generation: 2026-12-27 09:03:24 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -39,8 +39,8 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 */
 
 var EC_BUILD_VERSION = "3.1.0";
-var EC_BUILD_TIMESTAMP = "2026-12-27 08:01:48 UTC";
-var EC_BUILD_GIT_HASH = "ada4978";
+var EC_BUILD_TIMESTAMP = "2026-12-27 09:03:24 UTC";
+var EC_BUILD_GIT_HASH = "d1cc802";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -10164,6 +10164,7 @@ description: {1 concise sentence narrative summary}
                             + `  /${cmdPrefix.toLowerCase()} -v, --version           Show script build version & git hash\n`
                             + `  /${cmdPrefix.toLowerCase()} -h, --help              Show this command help\n\n`
                             + `Entity Types: -p, --person | -loc, --location | -org, --organization | -t, --thing | -e, --event\n`
+                            + `Title Syntax: *word (focus), (*nick) (key-only nickname), Name: Role / Name # Comment (UI label).\n`
                             + `Quotes: Any title enclosed in quotes (e.g. /${cmdPrefix.toLowerCase()} "Info" -org) is protected from flag collisions.\n\n`;
                         logEvent(`/${cmdPrefix} help`);
                     }
