@@ -62,52 +62,36 @@ async function main() {
             }
         });
 
-        await step('/ec -c "Christine: Step Aunt" -N -L 1200 (keep original + Notes + length 1200)', async () => {
-            await sendTurn(client, adv.id, adv.shortId, '/ec -c "Christine: Step Aunt" -N -L 1200');
-            await driveContinues(client, adv.id, adv.shortId, 6);
+        await step('/ec -C -N -L 1200 (convert all 3 non-EC cards, keep originals)', async () => {
+            await sendTurn(client, adv.id, adv.shortId, "/ec -C -N -L 1200");
+            let cards = [];
+            for (let t = 0; t < 12; t++) {
+                await sendTurn(client, adv.id, adv.shortId, "", "continue");
+                cards = await client.getStoryCards(adv.shortId);
+                const convertedCount = userCards.filter(origSpec =>
+                    cards.some(c => c.title === origSpec.title && /\{updates:\s*(?:true|false),\s*limit:\s*\d+\}/i.test(c.description || ""))
+                ).length;
+                if (convertedCount >= userCards.length) break;
+            }
+            for (const origSpec of userCards) {
+                const matching = cards.filter(c => c.title === origSpec.title);
+                assert(matching.length >= 2, `Expected both original and converted cards for "${origSpec.title}", found ${matching.length}`);
+                const orig = matching.find(c => !/\{updates:\s*(?:true|false),\s*limit:\s*\d+\}/i.test(c.description || ""));
+                const conv = matching.find(c => /\{updates:\s*(?:true|false),\s*limit:\s*\d+\}/i.test(c.description || ""));
+                assert(orig, `Original card "${origSpec.title}" should be preserved`);
+                assert(conv, `Converted EC card "${origSpec.title}" should exist`);
+                const base = origSpec.title.split(":")[0].trim();
+                assert((conv.keys || "").toLowerCase().includes(base.toLowerCase()),
+                    `Expected "${base}" in converted keys, got: ${conv.keys}`);
+                assert((conv.value || "").includes(`entity: ${base}`),
+                    `Expected "entity: ${base}" in converted value, got: ${conv.value}`);
+                console.log(`  [${base} Converted] title="${conv.title}", len=${(conv.value || "").length}, keys=${conv.keys}`);
+            }
 
-            const orig = await assertCard(client, adv.shortId, /^Christine: Step Aunt$/i);
-            assert((orig.description || "").includes("**Core Motivation:**"), "Original Christine card should remain intact");
-
-            const conv = await assertCard(client, adv.shortId, /^Christine Step Aunt$/i);
-            assert(/\{updates:\s*(?:true|false),\s*limit:\s*\d+\}/i.test(conv.description || ""),
-                `Converted Christine card missing EC metadata: ${conv.description}`);
-            assert((conv.keys || "").toLowerCase().includes("christine"),
-                `Expected Christine in keys, got: ${conv.keys}`);
-            console.log(`  [Christine Converted] len=${(conv.value || "").length}, keys=${conv.keys}`);
-            console.log((conv.value || "").slice(0, 600));
-        });
-
-        await step('/ec -c "Marine: Ex girlfriend" -N -L 1000 (keep original + Notes + length 1000)', async () => {
-            await sendTurn(client, adv.id, adv.shortId, '/ec -c "Marine: Ex girlfriend" -N -L 1000');
-            await driveContinues(client, adv.id, adv.shortId, 6);
-
-            const orig = await assertCard(client, adv.shortId, /^Marine: Ex girlfriend$/i);
-            assert((orig.description || "").includes("**Core Motivation:**"), "Original Marine card should remain intact");
-
-            const conv = await assertCard(client, adv.shortId, /^Marine Ex Girlfriend$/i);
-            assert(/\{updates:\s*(?:true|false),\s*limit:\s*\d+\}/i.test(conv.description || ""),
-                `Converted Marine card missing EC metadata: ${conv.description}`);
-            assert((conv.keys || "").toLowerCase().includes("marine"),
-                `Expected Marine in keys, got: ${conv.keys}`);
-            console.log(`  [Marine Converted] len=${(conv.value || "").length}, keys=${conv.keys}`);
-            console.log((conv.value || "").slice(0, 600));
-        });
-
-        await step('/ec -c "Carol: Step sister" -L 800 (keep original + no Notes + length 800)', async () => {
-            await sendTurn(client, adv.id, adv.shortId, '/ec -c "Carol: Step sister" -L 800');
-            await driveContinues(client, adv.id, adv.shortId, 6);
-
-            const orig = await assertCard(client, adv.shortId, /^Carol: Step sister$/i);
-            assert((orig.description || "").includes("**Likes:**"), "Original Carol card should remain intact");
-
-            const conv = await assertCard(client, adv.shortId, /^Carol Step Sister$/i);
-            assert(/\{updates:\s*(?:true|false),\s*limit:\s*\d+\}/i.test(conv.description || ""),
-                `Converted Carol card missing EC metadata: ${conv.description}`);
-            assert((conv.keys || "").toLowerCase().includes("carol"),
-                `Expected Carol in keys, got: ${conv.keys}`);
-            console.log(`  [Carol Converted] len=${(conv.value || "").length}, keys=${conv.keys}`);
-            console.log((conv.value || "").slice(0, 600));
+            // Re-running --convert --all must be idempotent (0 new cards queued)
+            await sendTurn(client, adv.id, adv.shortId, "/ec --convert --all");
+            const afterCards = await client.getStoryCards(adv.shortId);
+            assert(afterCards.length === cards.length, `Expected idempotent --convert --all, card count changed ${cards.length} -> ${afterCards.length}`);
         });
 
         console.log("\n  ✔ All 3 user Story Cards converted cleanly with originals preserved!");

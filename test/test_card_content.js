@@ -928,6 +928,89 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     console.log("   ✔ Test 18 passed: Multi-name Person keys, *focus / (*nickname), -k & -L verified");
 }
 
+// =========================================================================
+// Test 19: titleCommentMarker ([":", "#"]), ${placeholder} guard, & -C
+// =========================================================================
+{
+    const { sandbox, callHook } = createEnv();
+    sandbox.info.maxChars = 16000;
+    sandbox.info.actionCount = 1;
+    callHook("context", "Story begins.", false);
+    callHook("output", "");
+
+    // 1. Colon and # title comments keep UI title while using baseTitle for {title:} and keys
+    sandbox.info.actionCount = 2;
+    callHook("input", '/ec "Christine: Step Aunt" -p');
+    const christineP = sandbox.state.AutoCards.generation.pending.pop();
+    assert(christineP && christineP.title === "Christine: Step Aunt", `Expected full UI title, got: ${christineP && christineP.title}`);
+    assert(christineP.keys === "Christine", `Expected keys built from baseTitle 'Christine', got: ${christineP.keys}`);
+    assert(christineP.entry.includes("entity: Christine") && !christineP.entry.includes("Step Aunt"),
+        `Expected entity header to use baseTitle only, got: ${christineP.entry}`);
+    assert(christineP.prompt.includes("Role / Context: Step Aunt"),
+        `Expected comment passed as role context in prompt, got: ${christineP.prompt}`);
+
+    sandbox.info.actionCount = 3;
+    callHook("input", '/ec "Marine # Ex girlfriend" -p');
+    const marineP = sandbox.state.AutoCards.generation.pending.pop();
+    assert(marineP && marineP.title === "Marine # Ex girlfriend", `Expected # comment preserved in title, got: ${marineP && marineP.title}`);
+    assert(marineP.keys.startsWith("Marine ") || marineP.keys.includes("Marine'"), `Expected Marine keys, got: ${marineP.keys}`);
+
+    // 2. Colon without whitespace ("Re:Zero") must NOT split
+    sandbox.info.actionCount = 4;
+    callHook("input", '/ec "Re:Zero" -loc');
+    const reZeroP = sandbox.state.AutoCards.generation.pending.pop();
+    assert(reZeroP && reZeroP.title === "Re Zero", `Expected Re:Zero not to split on colon without space, got: ${reZeroP && reZeroP.title}`);
+
+    // 3. -C / --convert-all skips EC cards & system cards, preserves originals, and is idempotent
+    sandbox.storyCards.push(
+        {
+            title: "Christine: Step Aunt",
+            type: "character",
+            keys: "Christine, step, mom",
+            entry: "Sam's protective step-aunt. ${playerName} is her nephew.",
+            description: "**Role:** Step-aunt"
+        },
+        {
+            title: "Carol # Step sister",
+            type: "character",
+            keys: "Carol, Step, Sister",
+            entry: "Bratty goth stepsister.",
+            description: "**Likes:** Gothic art"
+        },
+        {
+            title: "Gideon",
+            type: "Person",
+            keys: "gideon",
+            entry: "{title: Gideon}\nAlready an EC card.",
+            description: "{updates: true, limit: 3200}"
+        },
+        {
+            title: "Test Results",
+            type: "Test",
+            keys: "test_results_do_not_trigger",
+            entry: "Automated test summary.",
+            description: "Test results"
+        }
+    );
+    sandbox.info.actionCount = 5;
+    const convAllOut = callHook("input", "/ec -C -N -L 1200") + "\n" + callHook("output", "");
+    assert(convAllOut.includes("/EC convert all -> Success! Proceed to convert 2 cards"),
+        `Expected 2 non-EC cards queued by -C, got: ${convAllOut}`);
+    const q = sandbox.state.AutoCards.generation.pending;
+    assert(q.length === 2, `Expected 2 pending conversions, got: ${q.length}`);
+    assert(q[0].title === "Christine: Step Aunt" && q[0].limit === 1200, `Unexpected first queued card: ${JSON.stringify(q[0])}`);
+    assert(q[0].prompt.includes("${playerName}"), `Expected \${playerName} placeholder preserved in prompt, got: ${q[0].prompt}`);
+    assert(q[0].prompt.includes("**Role:** Step-aunt"), `Expected -N notes included in prompt`);
+
+    // Re-running --convert --all while already pending must queue 0 duplicates
+    sandbox.info.actionCount = 6;
+    const convAllAgain = callHook("input", "/ec --convert --all") + "\n" + callHook("output", "");
+    assert(convAllAgain.includes("There were no non-EC cards to convert"),
+        `Expected idempotent 0-count on re-run of --convert --all, got: ${convAllAgain}`);
+
+    console.log("   ✔ Test 19 passed: titleCommentMarker ([/:\\s+/, '#']), ${placeholder} guard, & -C/--convert --all verified");
+}
+
 console.log("\n==================================================================");
-console.log("  🎉 ALL 18 ENTITY-CARDS CONTENT & SYSCONFIG TESTS PASSED (100%)");
+console.log("  🎉 ALL 19 ENTITY-CARDS CONTENT & SYSCONFIG TESTS PASSED (100%)");
 console.log("==================================================================\n");

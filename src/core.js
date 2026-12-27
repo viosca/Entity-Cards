@@ -470,6 +470,10 @@ function AutoCards(inHook, inText, inStop) {
     let DEFAULT_KEY_FOCUS_MARKER = "*"
     // ("*" by default)
 
+    // Title comment markers (string, "rx:<pattern>", RegExp, or array; null/empty disables)
+    let DEFAULT_TITLE_COMMENT_MARKER = ["rx::\\s+", "#"]
+    // (["rx::\\s+", "#"] by default; "rx:" prefix survives JSON state serialization)
+
     // Filter common entities (real-world cities, countries, planets) from background auto-detection?
     let DEFAULT_FILTER_COMMON_ENTITIES = true
     // (true or false)
@@ -976,6 +980,8 @@ description: {1 concise sentence narrative summary}
         redo:    { short: "r", type: "string", optionalArg: true },
         redoAll: { short: "R", aliases: ["redo-all"], type: "boolean" },
         convert: { short: "c", type: "string", optionalArg: true },
+        convertAll: { short: "C", aliases: ["convert-all"], type: "boolean" },
+        all:     { type: "boolean" },
         notes:   { short: "N", type: "boolean" },
         keys:    { short: "k", aliases: ["triggers"], type: "string", optionalArg: true },
         length:  { short: "L", aliases: ["limit", "entry-limit"], type: "string" },
@@ -3568,7 +3574,7 @@ description: {1 concise sentence narrative summary}
                     continue;
                 }
                 const [oldTitleHeader, oldTitle] = titleHeaderMatch;
-                if (!isAuto(oldTitle) || extractKeyTag(card.description).length > 0 || ((AC.config.playerCardMode || "readonly") !== "full" && isProtectedPlayerTitle(oldTitle))) {
+                if (!isAuto(oldTitle) || AC.config.operatingMode === "entity" || extractKeyTag(card.description).length > 0 || ((AC.config.playerCardMode || "readonly") !== "full" && isProtectedPlayerTitle(oldTitle))) {
                     continue;
                 }
                 const surname = isNamed(oldTitle, true);
@@ -5554,26 +5560,33 @@ description: {1 concise sentence narrative summary}
                 ? isManualOverride
                 : (!!request.isManual);
             const allowBypass = (AC.config.manualBypassTitleFilters !== false);
+            const rawReqTitle = (request.title ?? "").toString();
+            const commentSpec = isManual
+                ? splitTitleComment(rawReqTitle)
+                : { displayTitle: rawReqTitle, baseTitle: rawReqTitle, separator: "", comment: "" };
             const keySpec = isManual
-                ? extractKeyFocusSpec((request.title ?? "").toString())
-                : { cleanTitle: (request.title ?? "").toString(), focusWords: [] };
+                ? extractKeyFocusSpec(commentSpec.baseTitle)
+                : { cleanTitle: commentSpec.baseTitle, focusWords: [] };
             const effectiveFocusWords = keySpec.focusWords.length > 0
                 ? keySpec.focusWords
                 : (Array.isArray(request.focusWords) ? request.focusWords : []);
             const titleKeyPair = formatTitle(keySpec.cleanTitle, allowBypass && isManual);
-            const title = predefinedPair[0] || titleKeyPair.newTitle;
+            const entityTitle = predefinedPair[0] || titleKeyPair.newTitle;
+            const cardTitle = request.displayTitle
+                || (entityTitle && commentSpec.comment ? (entityTitle + commentSpec.separator + commentSpec.comment) : entityTitle);
             if (
-                (title === "")
-                || (!isManual && (AC.config.playerCardMode || "readonly") !== "full" && isProtectedPlayerTitle(title))
-                || (("title" in AC.generation.workpiece) && (title === AC.generation.workpiece.title))
+                (entityTitle === "")
+                || (!isManual && (AC.config.playerCardMode || "readonly") !== "full" && isProtectedPlayerTitle(entityTitle))
+                || (("title" in AC.generation.workpiece) && (cardTitle === AC.generation.workpiece.title || entityTitle === AC.generation.workpiece.title))
                 || (isAwaitingGeneration() && (AC.generation.pending.some(pendingWorkpiece => (
-                    ("title" in pendingWorkpiece) && (title === pendingWorkpiece.title)
+                    ("title" in pendingWorkpiece) && (cardTitle === pendingWorkpiece.title || entityTitle === pendingWorkpiece.title)
                 ))))
             ) {
                 const reason = getCardRejectionReason(request.title, isManual);
                 logEvent("The title '" + request.title + "' cannot be generated: " + reason, true);
                 return false;
             }
+            const title = entityTitle;
 
             // For rawAIPromptMode, prime the prompt lead-in so the AI is constrained to generate YAML entity fields
             let entryStr = "";
@@ -5636,7 +5649,7 @@ description: {1 concise sentence narrative summary}
                 );
 
             AC.generation.pending.push(O.s({
-                title: title,
+                title: cardTitle,
                 type: limitString((request.type || AC.config.defaultCardType).toString().trim(), 100),
                 explicitType: request.entityType ? request.entityType : null,
                 keys: generatedKeys,
@@ -5652,9 +5665,11 @@ description: {1 concise sentence narrative summary}
                     let prompt = insertTitle((
                         (request.entryPrompt ?? "").toString().trim() || AC.config.generationPrompt.trim()
                     ), title);
-                    let promptDetails = insertTitle((
-                        cleanSpaces((request.entryPromptDetails ?? "").toString().trim())
-                    ), title);
+                    const rawPromptDetails = cleanSpaces((request.entryPromptDetails ?? "").toString().trim());
+                    const roleDetails = (commentSpec.comment && !rawPromptDetails.toLowerCase().includes(commentSpec.comment.toLowerCase()))
+                        ? (rawPromptDetails ? (rawPromptDetails + "\nRole / Context: " + commentSpec.comment) : ("Role / Context: " + commentSpec.comment))
+                        : rawPromptDetails;
+                    let promptDetails = insertTitle(roleDetails, title);
 
                     if (request.entityType) {
                         prompt = getSingleTypePrompt(prompt, request.entityType);
@@ -5734,7 +5749,7 @@ description: {1 concise sentence narrative summary}
                 })(),
                 limit: validateEntryLimit(parseInt((request.entryLimit || AC.config.defaultEntryLimit), 10))
             }));
-            notify("Generating card for \"" + title + "\"");
+            notify("Generating card for \"" + cardTitle + "\"");
             function addBullet(str) {
                 return "- " + str.replace(/^-+\s*/, "");
             }
@@ -5742,7 +5757,7 @@ description: {1 concise sentence narrative summary}
         }
         static redoCard(request, useOldInfo, newInfo) {
             request = { ...request };
-            const card = getIntendedCard(request.title)[0];
+            const card = request.sourceCard || getIntendedCard(request.title)[0];
             if (!card) {
                 return false;
             }
@@ -5769,13 +5784,16 @@ description: {1 concise sentence narrative summary}
                 request.entryPromptDetails = (request.entryPromptDetails ?? "").toString() + "\n" + newInfo;
             }
             request.isManual = true;
-            O.f(request);
-            Internal.getUsedTitles(true);
             if (preserveOriginal) {
-                const keySpec = extractKeyFocusSpec(oldCard.title || request.title);
-                const cleanConvTitle = formatTitle(keySpec.cleanTitle, true).newTitle
-                    || keySpec.cleanTitle.replace(/:/g, " ").trim().replace(/\s+/g, " ")
+                const commentSpec = splitTitleComment(oldCard.title || request.title);
+                const keySpec = extractKeyFocusSpec(commentSpec.baseTitle);
+                const cleanConvBase = formatTitle(keySpec.cleanTitle, true).newTitle
+                    || keySpec.cleanTitle
                     || oldCard.title;
+                const displayConvTitle = commentSpec.comment
+                    ? (cleanConvBase + commentSpec.separator + commentSpec.comment)
+                    : cleanConvBase;
+                request.displayTitle = displayConvTitle;
                 const isPerson = isPersonType(request.entityType || request.type || oldCard.type);
                 const focus = (Array.isArray(request.focusWords) && request.focusWords.length > 0)
                     ? request.focusWords
@@ -5783,18 +5801,24 @@ description: {1 concise sentence narrative summary}
                 if (focus.length > 0) {
                     request.focusWords = focus;
                 }
-                const convKeys = buildEntityKeys("", cleanConvTitle, isPerson, focus);
-                if (!Internal.generateCard(request, [cleanConvTitle, convKeys], true)) {
+                const convKeys = buildEntityKeys("", cleanConvBase, isPerson, focus);
+                O.f(request);
+                Internal.getUsedTitles(true);
+                if (!Internal.generateCard(request, [cleanConvBase, convKeys], true)) {
                     return false;
                 }
-            } else if (!Internal.generateCard(request, ["", ""], true) && !Internal.generateCard(request, [
-                (oldCard.entry.match(/{title: ([\s\S]*?)}/)?.[1] || oldCard.title || request.title.replace(/\w\S*/g, word => (
-                    word[0].toUpperCase() + word.slice(1).toLowerCase()
-                ))), oldCard.keys
-            ], true)) {
-                constructCard(oldCard, newCardIndex());
+            } else {
+                O.f(request);
                 Internal.getUsedTitles(true);
-                return false;
+                if (!Internal.generateCard(request, ["", ""], true) && !Internal.generateCard(request, [
+                    (oldCard.entry.match(/{title: ([\s\S]*?)}/)?.[1] || oldCard.title || request.title.replace(/\w\S*/g, word => (
+                        word[0].toUpperCase() + word.slice(1).toLowerCase()
+                    ))), oldCard.keys
+                ], true)) {
+                    constructCard(oldCard, newCardIndex());
+                    Internal.getUsedTitles(true);
+                    return false;
+                }
             }
             if (!useOldInfo) {
                 return true;
@@ -5910,7 +5934,7 @@ description: {1 concise sentence narrative summary}
                             return 1;
                         } else if (!(
                             (i === 0)
-                            && /{[\s\S]*?}/.test(str)
+                            && /(?<!\$){[\s\S]*?}/.test(str)
                             && (str.match(/{/g)?.length === 1)
                             && (str.match(/}/g)?.length === 1)
                         )) {
@@ -6337,6 +6361,8 @@ description: {1 concise sentence narrative summary}
             manualBypassTitleFilters: check(DEFAULT_MANUAL_BYPASS_TITLE_FILTERS, true),
             // Inline key-focus marker for multi-name / nickname Person cards (null, "", or whitespace disables)
             keyFocusMarker: (typeof DEFAULT_KEY_FOCUS_MARKER === "string") ? DEFAULT_KEY_FOCUS_MARKER : "",
+            // Title comment markers (string, RegExp, or array of strings/RegExps; null/empty disables)
+            titleCommentMarker: DEFAULT_TITLE_COMMENT_MARKER,
             // Filter common entities from background auto-detection?
             filterCommonEntities: check(DEFAULT_FILTER_COMMON_ENTITIES, true),
             // Filter possessive place/establishment phrases from background auto-detection?
@@ -6449,12 +6475,20 @@ description: {1 concise sentence narrative summary}
     }
     function removeAutoProps(str) {
         const playerMetaBraceRx = /\{[^{}]*\b(?:player|groups?|aliases)\s*:[^{}]*\}/gi;
+        const placeholderBraceRx = /\$\{[^{}]*\}/g;
         const stashedPlayerMeta = [];
-        const preStashed = String(str || "").replace(playerMetaBraceRx, m => {
-            const key = `\u200B__EC_PMETA_${stashedPlayerMeta.length}__\u200B`;
-            stashedPlayerMeta.push(m);
-            return key;
-        });
+        const stashedPlaceholders = [];
+        const preStashed = String(str || "")
+            .replace(placeholderBraceRx, m => {
+                const key = `\u200B__EC_PH_${stashedPlaceholders.length}__\u200B`;
+                stashedPlaceholders.push(m);
+                return key;
+            })
+            .replace(playerMetaBraceRx, m => {
+                const key = `\u200B__EC_PMETA_${stashedPlayerMeta.length}__\u200B`;
+                stashedPlayerMeta.push(m);
+                return key;
+            });
         let cleaned = cleanSpaces(preStashed
             .replace(/\s*{([\s\S]*?)}\s*/g, (bracedMatch, enclosedProperties) => {
                 if (enclosedProperties.trim().length < 150) {
@@ -6470,7 +6504,10 @@ description: {1 concise sentence narrative summary}
             .trim()
         );
         for (let i = 0; i < stashedPlayerMeta.length; i++) {
-            cleaned = cleaned.replace(`\u200B__EC_PMETA_${i}__\u200B`, stashedPlayerMeta[i]);
+            cleaned = cleaned.replace(`\u200B__EC_PMETA_${i}__\u200B`, () => stashedPlayerMeta[i]);
+        }
+        for (let i = 0; i < stashedPlaceholders.length; i++) {
+            cleaned = cleaned.replace(`\u200B__EC_PH_${i}__\u200B`, () => stashedPlaceholders[i]);
         }
         return cleaned;
     }
@@ -6528,6 +6565,58 @@ description: {1 concise sentence narrative summary}
             i++;
         }
         return keys;
+    }
+    function getTitleCommentMatchers() {
+        const cfg = (AC && AC.config && ("titleCommentMarker" in AC.config))
+            ? AC.config.titleCommentMarker
+            : DEFAULT_TITLE_COMMENT_MARKER;
+        if (cfg === null || cfg === undefined || cfg === "") return [];
+        const list = Array.isArray(cfg) ? cfg : [cfg];
+        const matchers = [];
+        for (const item of list) {
+            if (item instanceof RegExp) {
+                matchers.push(new RegExp(item.source, item.flags.replace(/[gy]/g, "")));
+            } else if (typeof item === "string") {
+                const trimmed = item.trim();
+                if (trimmed.startsWith("rx:") && trimmed.length > 3) {
+                    matchers.push(new RegExp(trimmed.slice(3)));
+                } else if (trimmed.length > 0) {
+                    matchers.push(new RegExp(escapeRxLiteral(trimmed)));
+                }
+            }
+        }
+        return matchers;
+    }
+    function splitTitleComment(rawTitle) {
+        const inputStr = String(rawTitle || "").trim().replace(/\s+/g, " ");
+        if (!inputStr) {
+            return { displayTitle: "", baseTitle: "", separator: "", comment: "" };
+        }
+        const matchers = getTitleCommentMatchers();
+        let bestIdx = -1;
+        let bestMatch = "";
+        for (const rx of matchers) {
+            const m = rx.exec(inputStr);
+            if (m && m.index > 0 && (bestIdx === -1 || m.index < bestIdx)) {
+                bestIdx = m.index;
+                bestMatch = m[0];
+            }
+        }
+        if (bestIdx === -1) {
+            return { displayTitle: inputStr, baseTitle: inputStr, separator: "", comment: "" };
+        }
+        const baseTitle = inputStr.slice(0, bestIdx).trim();
+        const comment = inputStr.slice(bestIdx + bestMatch.length).trim();
+        if (!baseTitle) {
+            return { displayTitle: inputStr, baseTitle: inputStr, separator: "", comment: "" };
+        }
+        const normalizedSep = bestMatch.startsWith(":") ? ": " : (bestMatch.trim() === "#" ? " # " : bestMatch);
+        return {
+            displayTitle: comment ? (baseTitle + normalizedSep + comment) : baseTitle,
+            baseTitle,
+            separator: normalizedSep,
+            comment
+        };
     }
     function getKeyFocusMarker() {
         const m = AC?.config?.keyFocusMarker;
@@ -7133,6 +7222,14 @@ description: {1 concise sentence narrative summary}
         if (partialCard !== null) {
             return [partialCard, false, String(partialCard.title || "").trim().replace(/\s+/g, " ").toLowerCase()];
         }
+        const baseFallbackCard = Internal.getCard(card => {
+            if (!isNonSystem(card)) return false;
+            const base = splitTitleComment(card.title).baseTitle.toLowerCase();
+            return base === titleKey || base.replace(/_/g, " ") === titleNorm;
+        });
+        if (baseFallbackCard !== null) {
+            return [baseFallbackCard, false, String(baseFallbackCard.title || "").trim().replace(/\s+/g, " ").toLowerCase()];
+        }
         return [null, false, titleKey];
     }
     function getRankedCandidates() {
@@ -7165,6 +7262,21 @@ description: {1 concise sentence narrative summary}
         }
         ranked.sort((a, b) => (b.score - a.score) || (b.lastTurn - a.lastTurn));
         return ranked;
+    }
+    function isECCard(card) {
+        if (!card || typeof card !== "object") return false;
+        if (/{updates:\s*(?:true|false),\s*limit:\s*\d+}/i.test(String(card.description || ""))) return true;
+        const unwrapped = Internal.SCContainerUnwrap(String(card.entry || ""));
+        if (unwrapped.startsWith("{title: ")) return true;
+        if (/^\s*\{\s*Entity\s*:/i.test(String(card.entry || ""))) return true;
+        return false;
+    }
+    function isNonConvertibleSystemCard(card) {
+        if (!card || typeof card !== "object") return true;
+        if (card.type === SYS_CONFIG_TYPE || card.type === SYS_TASK_TYPE) return true;
+        if (/^(?:Test|System|Sys|Config|Debug|Task)$/i.test(String(card.type || "").trim())) return true;
+        if (isProtectedInteropCard(card)) return true;
+        return false;
     }
     function doPlayerCommands(input) {
         let result = "";
@@ -7223,7 +7335,7 @@ description: {1 concise sentence narrative summary}
                 logEvent(`/${cmdPrefix}`);
             } else {
                 const cli = parseCommandLine(requestTitle);
-                if (cli.flags.version || cli.flags.help || cli.flags.info || cli.flags.abort || cli.flags.scan || cli.flags.manual || cli.flags.auto || cli.flags.piggyback !== undefined || cli.flags.trigger !== undefined || cli.flags.playerCards !== undefined || cli.flags.mode !== undefined || cli.flags.preset !== undefined || cli.flags.header !== undefined || cli.flags.redoAll || cli.flags.keys || (!cli.title && (cli.flags.entityType || cli.flags.redo || cli.flags.convert))) {
+                if (cli.flags.version || cli.flags.help || cli.flags.info || cli.flags.abort || cli.flags.scan || cli.flags.manual || cli.flags.auto || cli.flags.piggyback !== undefined || cli.flags.trigger !== undefined || cli.flags.playerCards !== undefined || cli.flags.mode !== undefined || cli.flags.preset !== undefined || cli.flags.header !== undefined || cli.flags.redoAll || cli.flags.convertAll || (cli.flags.convert && cli.flags.all) || cli.flags.keys || (!cli.title && (cli.flags.entityType || cli.flags.redo || cli.flags.convert))) {
                     isGetoptCommand = true;
                 } else if (!cli.flags.next) {
                     isCardGenCommand = true;
@@ -7254,6 +7366,7 @@ description: {1 concise sentence narrative summary}
                             + `  /${cmdPrefix.toLowerCase()} -r, --redo <Title>      Regenerate an existing card (or legacy "redo <Title>")\n`
                             + `  /${cmdPrefix.toLowerCase()} -R, --redo-all          Regenerate all automatic story cards (or legacy "redo all")\n`
                             + `  /${cmdPrefix.toLowerCase()} -c, --convert <Title> [-N] Convert a non-EC card to Entity-Cards (-N includes Notes)\n`
+                            + `  /${cmdPrefix.toLowerCase()} -C, --convert-all       Convert all non-EC cards (--convert --all; skips EC/system)\n`
                             + `  /${cmdPrefix.toLowerCase()} -k, --keys <Title>      Regenerate card triggers only (supports *word / (*nick))\n`
                             + `  /${cmdPrefix.toLowerCase()} -L, --length <200-2000> Target entry length for create / redo / convert\n`
                             + `  /${cmdPrefix.toLowerCase()} -a, --abort, cancel     Terminate active card generation\n`
@@ -7515,6 +7628,83 @@ description: {1 concise sentence narrative summary}
                     }
                     result += "\n\n";
                     logEvent(parsed);
+                } else if (cli.flags.convertAll || (cli.flags.convert && cli.flags.all)) {
+                    let parsedLength = null;
+                    if (cli.flags.length !== undefined && cli.flags.length !== true) {
+                        const n = parseInt(String(cli.flags.length).trim(), 10);
+                        if (!Number.isFinite(n) || n < 200 || n > 2000) {
+                            result += `/${cmdPrefix} -> Invalid --length (${cli.flags.length}). Expected 200..2000.\n\n`;
+                            logEvent(`/${cmdPrefix} invalid length: ${cli.flags.length}`);
+                            parsedLength = -1;
+                        } else {
+                            parsedLength = n;
+                        }
+                    }
+                    if (parsedLength !== -1) {
+                        Internal.getUsedTitles(true);
+                        const existingECNames = new Set();
+                        const titleMatchPattern = /^{title: ([\s\S]*?)}/;
+                        for (const c of storyCards) {
+                            if (!isECCard(c)) continue;
+                            const unwrapped = Internal.SCContainerUnwrap(String(c.entry || ""));
+                            const tm = unwrapped.match(titleMatchPattern);
+                            if (tm && tm[1]) existingECNames.add(tm[1].trim().toLowerCase());
+                            if (c.title) {
+                                existingECNames.add(String(c.title).trim().toLowerCase());
+                                existingECNames.add(splitTitleComment(c.title).baseTitle.toLowerCase());
+                            }
+                        }
+                        if (AC.generation.workpiece?.title) {
+                            existingECNames.add(String(AC.generation.workpiece.title).trim().toLowerCase());
+                            existingECNames.add(splitTitleComment(AC.generation.workpiece.title).baseTitle.toLowerCase());
+                        }
+                        for (const p of (AC.generation.pending || [])) {
+                            if (!p?.title) continue;
+                            existingECNames.add(String(p.title).trim().toLowerCase());
+                            existingECNames.add(splitTitleComment(p.title).baseTitle.toLowerCase());
+                        }
+                        let count = 0;
+                        const snapshot = [...storyCards];
+                        for (const card of snapshot) {
+                            if (isNonConvertibleSystemCard(card) || isECCard(card)) continue;
+                            const cTitle = String(card.title || "").trim();
+                            const cBase = splitTitleComment(cTitle).baseTitle.toLowerCase();
+                            if (!cTitle || existingECNames.has(cTitle.toLowerCase()) || existingECNames.has(cBase)) {
+                                continue;
+                            }
+                            let notesDetails = "";
+                            if (cli.flags.notes) {
+                                const rawNotes = String(card.description || "").trim();
+                                if (rawNotes) {
+                                    notesDetails = "Card Notes:\n" + rawNotes;
+                                }
+                            }
+                            const convReq = {
+                                title: cTitle,
+                                sourceCard: card,
+                                preserveOriginal: true,
+                                ...(card.type ? { type: card.type } : {}),
+                                ...(parsedLength ? { entryLimit: parsedLength } : {})
+                            };
+                            if (Internal.redoCard(convReq, true, notesDetails)) {
+                                existingECNames.add(cTitle.toLowerCase());
+                                existingECNames.add(cBase);
+                                count++;
+                            }
+                        }
+                        const parsed = `/${cmdPrefix} convert all`;
+                        result += parsed + " -> ";
+                        if (count === 0) {
+                            result += "There were no non-EC cards to convert";
+                        } else {
+                            result += "Success!";
+                            if (1 < count) {
+                                result += " Proceed to convert " + count + " cards";
+                            }
+                        }
+                        result += "\n\n";
+                        logEvent(parsed);
+                    }
                 } else if (cli.flags.abort) {
                     const isGen = isPendingGeneration();
                     const isWait = isAwaitingGeneration();
@@ -7603,7 +7793,8 @@ description: {1 concise sentence narrative summary}
                                 const effectiveFocus = keySpec.focusWords.length > 0
                                     ? keySpec.focusWords
                                     : extractKeyTag(matchingCard.description);
-                                const newKeys = buildEntityKeys("", matchingCard.title, isPerson, effectiveFocus);
+                                const keyBaseTitle = splitTitleComment(matchingCard.title).baseTitle || matchingCard.title;
+                                const newKeys = buildEntityKeys("", keyBaseTitle, isPerson, effectiveFocus);
                                 matchingCard.keys = newKeys;
                                 if (keySpec.focusWords.length > 0) {
                                     matchingCard.description = upsertKeyTag(matchingCard.description || "", keySpec.focusWords);
@@ -7628,14 +7819,6 @@ description: {1 concise sentence narrative summary}
                             submitRequest(" / {" + requestDetails + "} / {" + requestEntry + "}");
                         }
                         result += "\n\n";
-                        function isECCard(card) {
-                            if (!card || typeof card !== "object") return false;
-                            if (/{updates:\s*(?:true|false),\s*limit:\s*\d+}/i.test(String(card.description || ""))) return true;
-                            const unwrapped = Internal.SCContainerUnwrap(String(card.entry || ""));
-                            if (unwrapped.startsWith("{title: ")) return true;
-                            if (/^\s*\{\s*Entity\s*:/i.test(String(card.entry || ""))) return true;
-                            return false;
-                        }
                         function submitRequest(extra) {
                             request.isManual = true;
                             O.f(request);
@@ -7658,7 +7841,7 @@ description: {1 concise sentence narrative summary}
                                             notesDetails = "Card Notes:\n" + rawNotes;
                                         }
                                     }
-                                    const ok = Internal.redoCard({ ...request, preserveOriginal: true }, true, notesDetails);
+                                    const ok = Internal.redoCard({ ...request, sourceCard: matchingCard, preserveOriginal: true }, true, notesDetails);
                                     return [" convert", ok, ok ? "" : getCardRejectionReason(request.title, true)];
                                 } else if (isRedo) {
                                     const matchingCard = getIntendedCard(request.title)[0];
