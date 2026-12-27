@@ -846,6 +846,86 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     console.log("   ✔ Test 17 passed: /ec --redo non-EC guard & /ec --convert (-c) with --notes (-N) verified");
 }
 
+// =====================================================================
+// Test 18: Multi-Name Person Keys, *Focus / (*Nickname), -k & -L
+// =====================================================================
+{
+    const { sandbox, callHook } = createEnv();
+    sandbox.info.maxChars = 16000;
+    sandbox.info.actionCount = 1;
+    callHook("context", "Story begins.", false);
+    callHook("output", "");
+
+    // 1. Multi-name Person card: full name first, then expanded First variants, <= 100 chars
+    sandbox.info.actionCount = 2;
+    callHook("input", '/ec "Marcus Vale" -p');
+    const marcusPending = sandbox.state.AutoCards.generation.pending.pop();
+    assert(marcusPending && marcusPending.title === "Marcus Vale", "Expected Marcus Vale pending");
+    assert(marcusPending.keys.startsWith("Marcus Vale,Marcus "),
+        `Expected full name first then expanded Marcus, got: ${marcusPending.keys}`);
+    assert(marcusPending.keys.length <= 100, `Expected keys <= 100 chars, got ${marcusPending.keys.length}`);
+
+    // 2. Non-Person multi-word card: must NOT expand first word
+    sandbox.info.actionCount = 3;
+    callHook("input", '/ec "Dockside Warehouse" -loc');
+    const dockPending = sandbox.state.AutoCards.generation.pending.pop();
+    assert(dockPending && dockPending.keys === "Dockside Warehouse",
+        `Expected non-Person card not to expand 'Dockside', got: ${dockPending.keys}`);
+
+    // 3. 4-part name + honorific + *marker + -L length
+    sandbox.info.actionCount = 4;
+    callHook("input", '/ec "Dr. *John Alexander Bartholomew" -p -L 1500');
+    const johnPending = sandbox.state.AutoCards.generation.pending.pop();
+    assert(johnPending && johnPending.title === "Dr. John Alexander Bartholomew",
+        `Expected honorific preserved in title, got: ${johnPending && johnPending.title}`);
+    assert(johnPending.limit === 1500, `Expected entry limit 1500, got: ${johnPending.limit}`);
+    assert(johnPending.description.includes("{key: John}"),
+        `Expected {key: John} tag in description, got: ${johnPending.description}`);
+    assert(johnPending.keys.startsWith("Dr. John Alexander Bartholomew, John "),
+        `Expected full title then John expansions, got: ${johnPending.keys}`);
+    assert(johnPending.keys.length <= 100, `Expected keys <= 100 chars, got ${johnPending.keys.length}`);
+
+    // 4. Inline (*Nickname) stripped from title, expands Nickname
+    sandbox.info.actionCount = 5;
+    callHook("input", '/ec "Robert Randall (*Randy) Viosca" -p');
+    const randyPending = sandbox.state.AutoCards.generation.pending.pop();
+    assert(randyPending && randyPending.title === "Robert Randall Viosca",
+        `Expected (*Randy) stripped from title, got: ${randyPending && randyPending.title}`);
+    assert(randyPending.description.includes("{key: Randy}"),
+        `Expected {key: Randy} tag in description, got: ${randyPending.description}`);
+    assert(randyPending.keys.startsWith("Robert Randall Viosca, Randy "),
+        `Expected Randy expansions after full name, got: ${randyPending.keys}`);
+
+    // 5. Normal (...) without * is NOT stripped from title
+    sandbox.info.actionCount = 6;
+    callHook("input", '/ec "Elena (Lena) Vance" -p');
+    const lenaPending = sandbox.state.AutoCards.generation.pending.pop();
+    assert(lenaPending && lenaPending.title === "Elena Lena Vance",
+        `Expected normal (Lena) content preserved in title, got: ${lenaPending && lenaPending.title}`);
+
+    // 6. -k / --keys instant regeneration & redoCard preserving {key: ...} + oldCard.type
+    sandbox.storyCards.push({
+        title: "Dr. John Alexander Bartholomew",
+        type: "Person",
+        keys: "Dr. John Alexander Bartholomew",
+        entry: "{title: Dr. John Alexander Bartholomew}\nA renowned surgeon.",
+        description: "{updates: true, limit: 3200} {key: John}"
+    });
+    sandbox.info.actionCount = 7;
+    const keysOut = callHook("input", '/ec -k "Dr. John Alexander Bartholomew"') + "\n" + callHook("output", "");
+    assert(keysOut.includes("/EC keys {Dr. John Alexander Bartholomew} -> Dr. John Alexander Bartholomew, John "),
+        `Expected /ec -k to regenerate keys in-place, got: ${keysOut}`);
+    assert(sandbox.state.AutoCards.generation.pending.length === 0,
+        "Expected /ec -k not to queue any LLM generation");
+
+    // 7. Invalid -L rejected cleanly
+    sandbox.info.actionCount = 8;
+    const badLenOut = callHook("input", '/ec "Silas Rourke" -p -L 50') + "\n" + callHook("output", "");
+    assert(badLenOut.includes("Invalid --length"), `Expected invalid --length error, got: ${badLenOut}`);
+
+    console.log("   ✔ Test 18 passed: Multi-name Person keys, *focus / (*nickname), -k & -L verified");
+}
+
 console.log("\n==================================================================");
-console.log("  🎉 ALL 17 ENTITY-CARDS CONTENT & SYSCONFIG TESTS PASSED (100%)");
+console.log("  🎉 ALL 18 ENTITY-CARDS CONTENT & SYSCONFIG TESTS PASSED (100%)");
 console.log("==================================================================\n");
