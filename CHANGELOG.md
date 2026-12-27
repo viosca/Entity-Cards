@@ -2,7 +2,7 @@
 
 All notable changes to **Entity-Cards** are documented in this file.
 
-## [Unreleased]
+## [3.2.0] — 2026-12-27
 ### Added
 - **Multi-Name Person Triggers & Title Field Syntax:** Added Person-scoped `buildEntityKeys()`, `AC.config.keyFocusMarker` (`*word` and `(*nickname)` inline syntax, `{key: ...}` persistence in `card.description`, honorific preservation in manual titles), and `AC.config.titleCommentMarker` (`["rx::\\s+", "#"]`) so `Name: Role` / `Name # Comment` labels stay intact in `card.title` while `{title: ...}` and `keys` use the base name.
 - **Commands `-k`, `-L`, `-c`, & `-C`:** Added `-k`/`--keys` (instant in-place trigger regeneration), `-L`/`--length` (`200–2000` entry cap for create/redo/convert), `-c`/`--convert` with `-N`/`--notes` (preserving the original Story Card intact), and `-C`/`--convert-all` (`--convert --all`, skipping existing EC, system, and CSCP-protected cards).

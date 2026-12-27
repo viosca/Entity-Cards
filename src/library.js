@@ -6,10 +6,10 @@
 //
 //                             USE THIS VERSION
 //
-//                        Entity Cards (Ver.3_1_0)
+//                        Entity Cards (Ver.3_2_0)
 //
-//   Build Generation: 2026-12-27 09:16:34 UTC
-//   Git Commit:       fa0ff27
+//   Build Generation: 2026-12-27 10:35:17 UTC
+//   Git Commit:       526def6
 //   Submodules:       AID-Getopt: 14635c6
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2026-12-27 09:16:34 UTC
+- Build Generation: 2026-12-27 10:35:17 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -38,9 +38,9 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 - Selectable operating mode: "entity" (Entity Cards) or "classic" (Classic Auto-Cards)
 */
 
-var EC_BUILD_VERSION = "3.1.0";
-var EC_BUILD_TIMESTAMP = "2026-12-27 09:16:34 UTC";
-var EC_BUILD_GIT_HASH = "fa0ff27";
+var EC_BUILD_VERSION = "3.2.0";
+var EC_BUILD_TIMESTAMP = "2026-12-27 10:35:17 UTC";
+var EC_BUILD_GIT_HASH = "526def6";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -1477,9 +1477,9 @@ registerECInteropAdapter({
 // ============================================================================
 // BEGIN BUNDLED AID-STDIO
 // ============================================================================
-var AID_STDIO_VERSION = "1.0.0";
-var AID_STDIO_GIT_HASH = "dea7a23";
-var AID_STDIO_TIMESTAMP = "2026-12-27 09:13:21 UTC";
+var AID_STDIO_VERSION = "1.1.0";
+var AID_STDIO_GIT_HASH = "00a20f0";
+var AID_STDIO_TIMESTAMP = "2026-12-27 10:34:59 UTC";
 
 /**
  * AID-MP — Multiplayer Roster Discovery & Target Resolution for AI Dungeon
@@ -6845,7 +6845,7 @@ description: {1 concise sentence narrative summary}
         case "output": {
             // AutoCards was called within the output modifier
             if (typeof state === "object" && state && !(state._aid_fd && state._aid_fd.redirects && state._aid_fd.redirects[2] === "null") && !AC.config.suppressMessages) {
-                const ecVer = typeof EC_BUILD_VERSION === "string" ? EC_BUILD_VERSION : "3.1.0";
+                const ecVer = typeof EC_BUILD_VERSION === "string" ? EC_BUILD_VERSION : "3.2.0";
                 const ecGit = typeof EC_BUILD_GIT_HASH === "string" ? EC_BUILD_GIT_HASH : "dev";
                 const bootKey = `entity-cards@${ecVer}:${ecGit}`;
                 state._aid_boot_toasts ??= {};
@@ -10172,7 +10172,7 @@ description: {1 concise sentence narrative summary}
                     if (cli.flags.version) {
                         const gitHash = (typeof EC_BUILD_GIT_HASH === "string" && EC_BUILD_GIT_HASH) || "dev";
                         const buildTime = (typeof EC_BUILD_TIMESTAMP === "string" && EC_BUILD_TIMESTAMP) || "dev";
-                        const buildName = `Entity Cards Ver.${typeof EC_BUILD_VERSION === "string" ? EC_BUILD_VERSION : "3.1.0"}`;
+                        const buildName = `Entity Cards Ver.${typeof EC_BUILD_VERSION === "string" ? EC_BUILD_VERSION : "3.2.0"}`;
                         result += `/${cmdPrefix} version -> ${buildName} (git: ${gitHash}, built: ${buildTime}) | Parser: ${getoptDiag}\n\n`;
                         logEvent(`/${cmdPrefix} version`);
                     }
@@ -12270,7 +12270,7 @@ description: {1 concise sentence narrative summary}
             description: "Autonomous story cards and named entity recognition for characters & lore",
             helpSummary: "Autonomous story cards and lore generation (/ec <title>, /ec --scan, /ec --next)",
             help: () => "Entity Cards Commands:\n  /ec <Title> [-<type>]       Generate card with optional entity type\n  /ec <Title> / {Details}     Generate card with custom guidance\n  /ec -s, --scan              Inspect ranked detected entity candidates (--check)\n  /ec -n, --next [-<type>]    Generate card for the #1 ranked candidate now\n  /ec --manual | --auto       Set card creation trigger (or --trigger <auto|manual>)\n  /ec -r, --redo <Title>      Regenerate an existing card\n  /ec -R, --redo-all          Regenerate all automatic story cards\n  /ec -a, --abort, cancel     Terminate active card generation\n  /ec -m, --mode <mode>       Switch mode: entity | classic\n  /ec -P, --preset <name>     Switch schema: standard | lite | authoring | custom\n  /ec -i, --info              Display system, script & memory diagnostics\n  /ec -v, --version           Show script build version & git hash\n  /ec -h, --help              Show command help",
-            diag: () => `EntityCards Ver.${typeof EC_BUILD_VERSION === "string" ? EC_BUILD_VERSION : "3.1.0"} (${typeof EC_BUILD_GIT_HASH === "string" ? EC_BUILD_GIT_HASH : "dev"})`
+            diag: () => `EntityCards Ver.${typeof EC_BUILD_VERSION === "string" ? EC_BUILD_VERSION : "3.2.0"} (${typeof EC_BUILD_GIT_HASH === "string" ? EC_BUILD_GIT_HASH : "dev"})`
         };
         (globalThis.AID_MODULES ??= {})["entity-cards"] = _ecm;
         if (typeof state !== "undefined") {
@@ -12286,7 +12286,7 @@ description: {1 concise sentence narrative summary}
                 description: _ecm.description,
                 helpSummary: _ecm.helpSummary,
                 help: "Entity Cards Commands:\n  /ec <Title> [-<type>]       Generate card with optional entity type\n  /ec <Title> / {Details}     Generate card with custom guidance\n  /ec -s, --scan              Inspect ranked detected entity candidates (--check)\n  /ec -n, --next [-<type>]    Generate card for the #1 ranked candidate now\n  /ec --manual | --auto       Set card creation trigger (or --trigger <auto|manual>)\n  /ec -r, --redo <Title>      Regenerate an existing card\n  /ec -R, --redo-all          Regenerate all automatic story cards\n  /ec -a, --abort, cancel     Terminate active card generation\n  /ec -m, --mode <mode>       Switch mode: entity | classic\n  /ec -P, --preset <name>     Switch schema: standard | lite | authoring | custom\n  /ec -i, --info              Display system, script & memory diagnostics\n  /ec -v, --version           Show script build version & git hash\n  /ec -h, --help              Show command help",
-                diag: `EntityCards Ver.${typeof EC_BUILD_VERSION === "string" ? EC_BUILD_VERSION : "3.1.0"} (${typeof EC_BUILD_GIT_HASH === "string" ? EC_BUILD_GIT_HASH : "dev"})`
+                diag: `EntityCards Ver.${typeof EC_BUILD_VERSION === "string" ? EC_BUILD_VERSION : "3.2.0"} (${typeof EC_BUILD_GIT_HASH === "string" ? EC_BUILD_GIT_HASH : "dev"})`
             };
         }
         if (typeof globalThis.AID?.register === "function") globalThis.AID.register(_ecm);

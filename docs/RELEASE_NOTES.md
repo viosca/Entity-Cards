@@ -1,4 +1,4 @@
-# Release Kit — Entity Cards (NER) (`v3.1.0`)
+# Release Kit — Entity Cards (NER) (`v3.2.0`)
 
 > Scenario ID: [`05_w3s9zrrvt`](https://play.aidungeon.com/scenario/05_w3s9zrrvt)  
 > Every field below is placed in a fenced code block for one-click copying.
@@ -12,7 +12,7 @@ Entity Cards (NER)
 
 ## 2. Scenario Description
 ```text
-Automated Named Entity Recognition (NER), MBTI character profiles, structured YAML lore, SysConfig/SysTask isolation, manual --scan/--next mode, EC::<OP> toasts, shell FD redirections, and CSCP v1.2 InteropPort (v3.1.0)
+Automated Named Entity Recognition (NER), multi-name Person triggers, --convert/-C, -k/-L, Containerization, MBTI character profiles, structured YAML lore, SysConfig/SysTask isolation, manual --scan/--next mode, EC::<OP> toasts, shell FD redirections, and CSCP v1.2 InteropPort (v3.2.0)
 ```
 
 ## 2b. Scenario Markdown Description (Full)
@@ -56,8 +56,8 @@ Entity Cards automatically detects plot-significant people, places, factions, re
 ---
 
 ### Recommended Slot Setup (Pure Modular)
-* **Solo (Lore & Cards only):** Add **Entity Cards (`v3.1.0`)** by itself — runs 100% standalone with `aid-getopt` `v1.2.1` bundled directly inside.
-* **Multi-Script Stack (with Inner Entity or other CSCP scripts):** Place **AID-Modules (`v1.2.1`)** in **Slot 1**, and place **Entity Cards (`v3.1.0`)** and **Inner Entity (Minds `v3.2.0`)** in **Slots 2 & 3** (in either order). **No separate `AID-Getopt` slot is needed.**
+* **Solo (Lore & Cards only):** Add **Entity Cards (`v3.2.0`)** by itself — runs 100% standalone with `aid-getopt` `v1.2.1` bundled directly inside.
+* **Multi-Script Stack (with Inner Entity or other CSCP scripts):** Place **AID-Modules (`v1.3.1`)** in **Slot 1**, and place **Entity Cards (`v3.2.0`)** and **Inner Entity (Minds `v3.2.1`)** in **Slots 2 & 3** (in either order). **No separate `AID-Getopt` slot is needed.**
 
 ---
 
@@ -80,7 +80,7 @@ When your adventure starts, two persistent `SysConfig` story cards are created (
 
 ### Update Title
 ```text
-v3.1.0 — Multi-Name Keys, --convert / -C, -k / -L, Containerization, FD 0–4 & CSCP InteropPort
+v3.2.0 — Multi-Name Keys, --convert / -C, -k / -L, Containerization, FD 0–4 & CSCP InteropPort
 ```
 
 ### Update Body
@@ -95,7 +95,7 @@ v3.1.0 — Multi-Name Keys, --convert / -C, -k / -L, Containerization, FD 0–4 
 
 ## 4. Discord Announcement (< 2,000 chars)
 ```markdown
-📇 **Entity Cards (NER) v3.1.0 Released**
+📇 **Entity Cards (NER) v3.2.0 Released**
 
 **What's New:**
 • **Multi-Name Keys & Title Syntax:** Person-scoped full-name + focus-word triggers (`*word`, `(*nickname)`, `Name: Role` / `Name # Comment`), honorific preservation, and `{key: ...}` persistence.
@@ -112,7 +112,7 @@ v3.1.0 — Multi-Name Keys, --convert / -C, -k / -L, Containerization, FD 0–4 
 📇 **Quick Note on Entity Cards & Optimized Context (OC):**
 **Entity Cards** has been **Optimized Context / prompt-cache friendly since `v3.0.0`**!
 • Card generation prompts run through an isolated `SysTask` card (`type: "SysTask"`) that clears itself when idle, leaving `AI Instructions` and `Plot Essentials` untouched on normal turns so your prefix KV cache stays intact.
-• Pair with **Inner Entity (`v3.2.0`)** + **AID-Modules (`v1.3.0`)** for full OC-friendly lore + NPC minds.
+• Pair with **Inner Entity (`v3.2.1`)** + **AID-Modules (`v1.3.1`)** for full OC-friendly lore + NPC minds.
 
 🔗 **AI Dungeon:** <https://play.aidungeon.com/scenario/05_w3s9zrrvt>
 🔗 **GitHub:** <https://github.com/viosca/Entity-Cards>
@@ -124,12 +124,12 @@ v3.1.0 — Multi-Name Keys, --convert / -C, -k / -L, Containerization, FD 0–4 
 
 ### Reddit Title
 ```text
-[Release] Entity Cards (NER) v3.1.0 — Multi-Name Keys, --convert/-C, -k/-L, Containerization, FD 0–4 & Multiplayer Modes
+[Release] Entity Cards (NER) v3.2.0 — Multi-Name Keys, --convert/-C, -k/-L, Containerization, FD 0–4 & Multiplayer Modes
 ```
 
 ### Reddit Body
 ```markdown
-**Entity Cards (NER) v3.1.0** is now live!
+**Entity Cards (NER) v3.2.0** is now live!
 
 ### What's New
 * **Multi-Name Person Keys & Title Syntax:** Person cards seed the full name first followed by expanded focus-word triggers, supporting `*word` focus markers, `(*nickname)` inline nicknames, `Name: Role` / `Name # Comment` UI title comments, honorific preservation, `{key: ...}` persistence, and `${...}` placeholder protection.
