@@ -3568,7 +3568,7 @@ description: {1 concise sentence narrative summary}
                     continue;
                 }
                 const [oldTitleHeader, oldTitle] = titleHeaderMatch;
-                if (!isAuto(oldTitle) || ((AC.config.playerCardMode || "readonly") !== "full" && isProtectedPlayerTitle(oldTitle))) {
+                if (!isAuto(oldTitle) || extractKeyTag(card.description).length > 0 || ((AC.config.playerCardMode || "readonly") !== "full" && isProtectedPlayerTitle(oldTitle))) {
                     continue;
                 }
                 const surname = isNamed(oldTitle, true);
@@ -5762,7 +5762,8 @@ description: {1 concise sentence narrative summary}
                     request.focusWords = savedFocus;
                 }
             }
-            if (!eraseCard(card)) {
+            const preserveOriginal = !!request.preserveOriginal;
+            if (!preserveOriginal && !eraseCard(card)) {
                 return false;
             } else if (newInfo !== "") {
                 request.entryPromptDetails = (request.entryPromptDetails ?? "").toString() + "\n" + newInfo;
@@ -5770,7 +5771,23 @@ description: {1 concise sentence narrative summary}
             request.isManual = true;
             O.f(request);
             Internal.getUsedTitles(true);
-            if (!Internal.generateCard(request, ["", ""], true) && !Internal.generateCard(request, [
+            if (preserveOriginal) {
+                const keySpec = extractKeyFocusSpec(oldCard.title || request.title);
+                const cleanConvTitle = formatTitle(keySpec.cleanTitle, true).newTitle
+                    || keySpec.cleanTitle.replace(/:/g, " ").trim().replace(/\s+/g, " ")
+                    || oldCard.title;
+                const isPerson = isPersonType(request.entityType || request.type || oldCard.type);
+                const focus = (Array.isArray(request.focusWords) && request.focusWords.length > 0)
+                    ? request.focusWords
+                    : keySpec.focusWords;
+                if (focus.length > 0) {
+                    request.focusWords = focus;
+                }
+                const convKeys = buildEntityKeys("", cleanConvTitle, isPerson, focus);
+                if (!Internal.generateCard(request, [cleanConvTitle, convKeys], true)) {
+                    return false;
+                }
+            } else if (!Internal.generateCard(request, ["", ""], true) && !Internal.generateCard(request, [
                 (oldCard.entry.match(/{title: ([\s\S]*?)}/)?.[1] || oldCard.title || request.title.replace(/\w\S*/g, word => (
                     word[0].toUpperCase() + word.slice(1).toLowerCase()
                 ))), oldCard.keys
@@ -5778,7 +5795,8 @@ description: {1 concise sentence narrative summary}
                 constructCard(oldCard, newCardIndex());
                 Internal.getUsedTitles(true);
                 return false;
-            } else if (!useOldInfo) {
+            }
+            if (!useOldInfo) {
                 return true;
             }
             AC.generation.pending[AC.generation.pending.length - 1].prompt = ((
@@ -7640,7 +7658,7 @@ description: {1 concise sentence narrative summary}
                                             notesDetails = "Card Notes:\n" + rawNotes;
                                         }
                                     }
-                                    const ok = Internal.redoCard(request, true, notesDetails);
+                                    const ok = Internal.redoCard({ ...request, preserveOriginal: true }, true, notesDetails);
                                     return [" convert", ok, ok ? "" : getCardRejectionReason(request.title, true)];
                                 } else if (isRedo) {
                                     const matchingCard = getIntendedCard(request.title)[0];

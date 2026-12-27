@@ -842,6 +842,8 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     assert(pendingMira && pendingMira.title === "Mira Solis", "Expected Mira Solis queued for conversion");
     assert(pendingMira.prompt.includes("Secretly repairs forbidden automatons."),
         `Expected -N/--notes to include card description in prompt, got: ${pendingMira.prompt}`);
+    assert(sandbox.storyCards.some(c => c.title === "Mira Solis" && c.entry === "A clockmaker with brass spectacles."),
+        "Expected original non-EC card to be preserved after --convert");
 
     console.log("   ✔ Test 17 passed: /ec --redo non-EC guard & /ec --convert (-c) with --notes (-N) verified");
 }
