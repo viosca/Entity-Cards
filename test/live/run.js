@@ -114,6 +114,27 @@ async function main() {
             assert((elenaCard.value || "").trim().length > 10, "Expected Elena card populated after /ec -r");
         });
 
+        await step('/ec "Dr. *John Alexander Bartholomew" -p -L 1200 + /ec -k', async () => {
+            await sendTurn(client, adv.id, adv.shortId, '/ec "Dr. *John Alexander Bartholomew" -p -L 1200');
+            await driveContinues(client, adv.id, adv.shortId, 6);
+            const johnCard = await assertCard(client, adv.shortId, /^Dr\. John Alexander Bartholomew$/i);
+            assert((johnCard.keys || "").startsWith("Dr. John Alexander Bartholomew,") && (johnCard.keys || "").includes("John'"),
+                `Expected multi-name keys with John expansions, got: ${johnCard.keys}`);
+            assert((johnCard.description || "").includes("{key: John}"),
+                `Expected {key: John} in description, got: ${johnCard.description}`);
+            await sendAndExpect(client, adv, '/ec -k "Dr. John Alexander Bartholomew"', /\/EC keys \{Dr\. John Alexander Bartholomew\} -> Dr\. John Alexander Bartholomew,\s*John/i);
+        });
+
+        await step('/ec "Robert Randall (*Randy) Viosca" -p (inline nickname)', async () => {
+            await sendTurn(client, adv.id, adv.shortId, '/ec "Robert Randall (*Randy) Viosca" -p');
+            await driveContinues(client, adv.id, adv.shortId, 6);
+            const randyCard = await assertCard(client, adv.shortId, /^Robert Randall Viosca$/i);
+            assert((randyCard.keys || "").startsWith("Robert Randall Viosca,") && (randyCard.keys || "").includes("Randy'"),
+                `Expected Randy expansions after full name, got: ${randyCard.keys}`);
+            assert((randyCard.description || "").includes("{key: Randy}"),
+                `Expected {key: Randy} in description, got: ${randyCard.description}`);
+        });
+
         await step("/ec -m classic -> /ec -m entity", async () => {
             await sendAndExpect(client, adv, "/ec -m classic", /classic/i);
             await sendAndExpect(client, adv, "/ec -m entity", /entity/i);

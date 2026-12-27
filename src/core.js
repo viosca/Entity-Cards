@@ -4150,18 +4150,22 @@ description: {1 concise sentence narrative summary}
                 const wpTitle = AC.generation.workpiece.title;
                 const wpType = AC.generation.workpiece.type;
                 const wpKeys = AC.generation.workpiece.keys;
+                const wpLimit = AC.generation.workpiece.limit;
+                const wpDesc = AC.generation.workpiece.description;
                 AC.generation.workpiece = O.s({});
                 AC.generation.completed = 0;
                 AC.chronometer.amnesia = 0;
                 if (extractedBody) {
-                    const limitLen = AC.generation.workpiece.limit || AC.config.defaultEntryLimit || 700;
+                    const limitLen = wpLimit || AC.config.defaultEntryLimit || 700;
                     const clipped = extractedBody.length > limitLen ? limitString(extractedBody, limitLen) : extractedBody;
+                    const baseDesc = "{updates: " + Boolean(AC.config.defaultCardsDoMemoryUpdates) + ", limit: " + (AC.config.defaultMemoryLimit || 3200) + "}";
+                    const savedKeys = extractKeyTag(wpDesc);
                     constructCard(O.f({
                         type: wpType,
                         title: wpTitle,
                         keys: wpKeys,
                         entry: Internal.SCContainerWrap(clipped),
-                        description: "{updates: " + Boolean(AC.config.defaultCardsDoMemoryUpdates) + ", limit: " + (AC.config.defaultMemoryLimit || 3200) + "}"
+                        description: savedKeys.length > 0 ? upsertKeyTag(baseDesc, savedKeys) : baseDesc
                     }), newCardIndex());
                     notify("\"" + wpTitle + "\" was successfully added to your story cards!");
                 }
@@ -6099,12 +6103,16 @@ description: {1 concise sentence narrative summary}
                     }
                     return limit.toString();
                 })() + "}";
+                const savedCardKeyTags = extractKeyTag(card.description);
                 if (!repair && (new RegExp("(?:^|\\n)" + memoryProperties + "(?:\\n|$)")).test(card.description)) {
                     // There are no serious repairs to perform
                     card.entry = cleanSpaces(card.entry);
                     const [notes, memories] = isolateNotesAndMemories(card.description);
-                    const pureMemories = cleanSpaces(memories.replace(memoryProperties, "").trim());
+                    const pureMemories = cleanSpaces(memories.replace(memoryProperties, "").replace(/\{keys?\s*:\s*[^}]+\}/gi, "").trim());
                     rejoinDescription(notes, memoryProperties, pureMemories);
+                    if (savedCardKeyTags.length > 0) {
+                        card.description = upsertKeyTag(card.description, savedCardKeyTags);
+                    }
                     checkRemaining();
                     continue;
                 }
@@ -6117,6 +6125,9 @@ description: {1 concise sentence narrative summary}
                 card.entry = Internal.SCContainerWrap("{title: " + title + "}\n" + card.entry);
                 const [left, right] = card.description.split("%@%");
                 rejoinDescription(left, memoryProperties, right);
+                if (savedCardKeyTags.length > 0) {
+                    card.description = upsertKeyTag(card.description, savedCardKeyTags);
+                }
                 checkRemaining();
                 function safeRemoveProps() {
                     if (typeof hasEntryTitle === "string") {
@@ -6550,7 +6561,7 @@ description: {1 concise sentence narrative summary}
         }
         const ulMatch = desc.match(/\{updates\s*:\s*(?:true|false)\s*,\s*limit\s*:\s*\d+\}/i);
         if (ulMatch) {
-            return desc.replace(ulMatch[0], `${ulMatch[0]} ${tag}`);
+            return desc.replace(ulMatch[0], `${ulMatch[0]}\n${tag}`);
         }
         return desc ? `${tag}\n${desc}` : tag;
     }
