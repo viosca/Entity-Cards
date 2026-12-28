@@ -8,8 +8,8 @@
 //
 //                        Entity Cards (Ver.3_2_0)
 //
-//   Build Generation: 2026-12-28 09:01:25 UTC
-//   Git Commit:       0695c5d
+//   Build Generation: 2026-12-28 18:51:15 UTC
+//   Git Commit:       f507b30
 //   Submodules:       AID-Getopt: 14635c6
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2026-12-28 09:01:25 UTC
+- Build Generation: 2026-12-28 18:51:15 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -39,8 +39,8 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 */
 
 var EC_BUILD_VERSION = "3.2.0";
-var EC_BUILD_TIMESTAMP = "2026-12-28 09:01:25 UTC";
-var EC_BUILD_GIT_HASH = "0695c5d";
+var EC_BUILD_TIMESTAMP = "2026-12-28 18:51:15 UTC";
+var EC_BUILD_GIT_HASH = "f507b30";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -8646,7 +8646,7 @@ description: {1 concise sentence narrative summary}
             const preserveOriginal = !!request.preserveOriginal;
             if (!preserveOriginal && !eraseCard(card)) {
                 return false;
-            } else if (newInfo !== "") {
+            } else if (!useOldInfo && newInfo !== "") {
                 request.entryPromptDetails = (request.entryPromptDetails ?? "").toString() + "\n" + newInfo;
             }
             request.isManual = true;
@@ -8698,11 +8698,19 @@ description: {1 concise sentence narrative summary}
             if (!useOldInfo) {
                 return true;
             }
-            AC.generation.pending[AC.generation.pending.length - 1].prompt = ((
-                removeAutoProps(oldCard.entry) + "\n\n" +
-                removeAutoProps(isolateNotesAndMemories(oldCard.description)[1]) + "\n\n" +
+            const basePrompt = AC.generation.pending[AC.generation.pending.length - 1].prompt;
+            const sourceParts = [
+                removeAutoProps(oldCard.entry),
+                removeAutoProps(isolateNotesAndMemories(oldCard.description)[1]),
                 (newInfo ? String(newInfo).trim() : "")
-            ).trimEnd() + "\n\n" + AC.generation.pending[AC.generation.pending.length - 1].prompt).trim();
+            ].map(s => String(s || "").trim()).filter(Boolean);
+            if (sourceParts.length > 0) {
+                const maxTotal = Math.floor(0.8 * (AC.signal.maxChars || 16000));
+                const sourceBudget = Math.max(500, maxTotal - basePrompt.length - 4);
+                const sourceLabel = `[Source Card: ${String(oldCard.title || request.title || "").trim()}]\n`;
+                const sourceBlock = limitString(sourceLabel + sourceParts.join("\n\n"), sourceBudget);
+                AC.generation.pending[AC.generation.pending.length - 1].prompt = (sourceBlock.trimEnd() + "\n\n" + basePrompt).trim();
+            }
             return true;
         }
         // Sometimes it's helpful to log information elsewhere during development
