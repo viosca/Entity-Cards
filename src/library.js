@@ -8,8 +8,8 @@
 //
 //                        Entity Cards (Ver.3_2_0)
 //
-//   Build Generation: 2026-12-27 10:35:17 UTC
-//   Git Commit:       526def6
+//   Build Generation: 2026-12-28 02:49:29 UTC
+//   Git Commit:       1652401
 //   Submodules:       AID-Getopt: 14635c6
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2026-12-27 10:35:17 UTC
+- Build Generation: 2026-12-28 02:49:29 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -39,8 +39,8 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 */
 
 var EC_BUILD_VERSION = "3.2.0";
-var EC_BUILD_TIMESTAMP = "2026-12-27 10:35:17 UTC";
-var EC_BUILD_GIT_HASH = "526def6";
+var EC_BUILD_TIMESTAMP = "2026-12-28 02:49:29 UTC";
+var EC_BUILD_GIT_HASH = "1652401";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -3261,6 +3261,10 @@ function AutoCards(inHook, inText, inStop) {
     let DEFAULT_TITLE_COMMENT_MARKER = ["rx::\\s+", "#"]
     // (["rx::\\s+", "#"] by default; "rx:" prefix survives JSON state serialization)
 
+    // Skip auto-generating Story Cards for entities already defined via structured Plot Essentials headings?
+    let DEFAULT_SKIP_PE_ENTITIES = true
+    // (true or false)
+
     // Filter common entities (real-world cities, countries, planets) from background auto-detection?
     let DEFAULT_FILTER_COMMON_ENTITIES = true
     // (true or false)
@@ -3776,6 +3780,7 @@ description: {1 concise sentence narrative summary}
         notes:   { short: "N", type: "boolean" },
         keys:    { short: "k", aliases: ["triggers"], type: "string", optionalArg: true },
         length:  { short: "L", aliases: ["limit", "entry-limit"], type: "string" },
+        pe:      { type: "boolean" },
 
         // Entity Types
         person:       { short: "p", aliases: ["char", "character", "npc", "who"], type: "typeFlag", entityType: "Person" },
@@ -4357,6 +4362,14 @@ description: {1 concise sentence narrative summary}
     // Transient sets for high-performance lookup
     const [used, bans, auto, forenames, surnames, systemBans] = Array.from({length: 6}, () => new Set());
     const memoized = new Map();
+    let peNamesSet = null;
+    const PE_GENERIC_HEADINGS = new Set([
+        "setting", "style", "writing style", "world", "notes", "plot", "rules", "instructions",
+        "ai instructions", "summary", "genre", "tone", "theme", "pov", "perspective",
+        "author's note", "authors note", "memory", "backstory", "character", "characters",
+        "protagonist", "you", "player", "inventory", "stats", "skills", "location",
+        "system", "format", "constraints", "guidelines"
+    ]);
     // Holds a reference to the data card singleton, remains unassigned unless required
     let data = null;
     // Validate globalThis.text
@@ -4526,7 +4539,11 @@ description: {1 concise sentence narrative summary}
                 ]
             }
         }))) {
-            // The deserialization was a success
+            // The deserialization was a success; migrate optional PE fields before sealing/freezing
+            ac.config.skipPlotEssentialsEntities ??= true;
+            ac.database.peCache = (ac.database.peCache && typeof ac.database.peCache === "object")
+                ? { hash: ac.database.peCache.hash ?? null, names: Array.isArray(ac.database.peCache.names) ? ac.database.peCache.names : [] }
+                : { hash: null, names: [] };
             return ac;
         }
         function validate(obj, finalKeys) {
@@ -4658,6 +4675,10 @@ description: {1 concise sentence narrative summary}
                     associations: {},
                     // Serialized hashset of the 2000 most recent near-duplicate memories purged from context
                     duplicates: "%@%"
+                },
+                peCache: {
+                    hash: null,
+                    names: []
                 }
             }
         };
@@ -4674,6 +4695,7 @@ description: {1 concise sentence narrative summary}
     O.f(AC.database);
     O.s(AC.database.titles);
     O.s(AC.database.memories);
+    O.s(AC.database.peCache);
     if (!HOOK) {
         globalThis.stop ??= false;
         AC.signal.maxChars = Math.abs(info?.maxChars || AC.signal.maxChars);
@@ -7336,7 +7358,8 @@ description: {1 concise sentence narrative summary}
                                     // Normalize em-dash / en-dash bullets
                                     cleanEntry = cleanEntry.replace(/^[—–]\s*/gm, "- ");
                                     cleanEntry = cleanEntry.trim();
-                                    const titleHeader = "{title: " + AC.generation.workpiece.title + "}";
+                                    const headerBase = splitTitleComment(AC.generation.workpiece.title).baseTitle || AC.generation.workpiece.title;
+                                    const titleHeader = "{title: " + headerBase + "}";
                                     return titleHeader + "\n" + cleanEntry;
                                 }
                                 if (!AC.config.bulletedListMode) {
@@ -8390,8 +8413,7 @@ description: {1 concise sentence narrative summary}
                 : (Array.isArray(request.focusWords) ? request.focusWords : []);
             const titleKeyPair = formatTitle(keySpec.cleanTitle, allowBypass && isManual);
             const entityTitle = predefinedPair[0] || titleKeyPair.newTitle;
-            const cardTitle = request.displayTitle
-                || (entityTitle && commentSpec.comment ? (entityTitle + commentSpec.separator + commentSpec.comment) : entityTitle);
+            const cardTitle = request.displayTitle || entityTitle;
             if (
                 (entityTitle === "")
                 || (!isManual && (AC.config.playerCardMode || "readonly") !== "full" && isProtectedPlayerTitle(entityTitle))
@@ -8608,14 +8630,11 @@ description: {1 concise sentence narrative summary}
                 const cleanConvBase = formatTitle(keySpec.cleanTitle, true).newTitle
                     || keySpec.cleanTitle
                     || oldCard.title;
-                const displayConvTitle = commentSpec.comment
-                    ? (cleanConvBase + commentSpec.separator + commentSpec.comment)
-                    : cleanConvBase;
-                request.displayTitle = displayConvTitle;
+                request.displayTitle = cleanConvBase;
                 const isPerson = isPersonType(request.entityType || request.type || oldCard.type);
-                const focus = (Array.isArray(request.focusWords) && request.focusWords.length > 0)
-                    ? request.focusWords
-                    : keySpec.focusWords;
+                const focus = (Array.isArray(request.focusWords) && request.focusWords.length === 0)
+                    ? keySpec.focusWords
+                    : ((Array.isArray(request.focusWords) && request.focusWords.length > 0) ? request.focusWords : keySpec.focusWords);
                 if (focus.length > 0) {
                     request.focusWords = focus;
                 }
@@ -8624,6 +8643,18 @@ description: {1 concise sentence narrative summary}
                 Internal.getUsedTitles(true);
                 if (!Internal.generateCard(request, [cleanConvBase, convKeys], true)) {
                     return false;
+                }
+                // Archive original card in-place as "Orig: <oldTitle>" with triggers moved to Notes
+                if (card && typeof card === "object") {
+                    const origKeys = String(card.keys || "").trim();
+                    if (origKeys && !/\{triggers\s*:/i.test(String(card.description || ""))) {
+                        const prevDesc = String(card.description || "").trim();
+                        card.description = prevDesc ? `{triggers: ${origKeys}}\n\n${prevDesc}` : `{triggers: ${origKeys}}`;
+                    }
+                    card.keys = "";
+                    if (!/^Orig:\s*/i.test(String(card.title || ""))) {
+                        card.title = `Orig: ${String(card.title || "").trim()}`;
+                    }
                 }
             } else {
                 O.f(request);
@@ -9181,6 +9212,8 @@ description: {1 concise sentence narrative summary}
             keyFocusMarker: (typeof DEFAULT_KEY_FOCUS_MARKER === "string") ? DEFAULT_KEY_FOCUS_MARKER : "",
             // Title comment markers (string, RegExp, or array of strings/RegExps; null/empty disables)
             titleCommentMarker: DEFAULT_TITLE_COMMENT_MARKER,
+            // Skip auto-creating Story Cards for entities already defined via structured Plot Essentials headings?
+            skipPlotEssentialsEntities: (typeof DEFAULT_SKIP_PE_ENTITIES === "boolean") ? DEFAULT_SKIP_PE_ENTITIES : true,
             // Filter common entities from background auto-detection?
             filterCommonEntities: check(DEFAULT_FILTER_COMMON_ENTITIES, true),
             // Filter possessive place/establishment phrases from background auto-detection?
@@ -10084,6 +10117,51 @@ description: {1 concise sentence narrative summary}
         ranked.sort((a, b) => (b.score - a.score) || (b.lastTurn - a.lastTurn));
         return ranked;
     }
+    function fnv1a32(str) {
+        let h = 0x811c9dc5;
+        const s = String(str || "");
+        for (let i = 0; i < s.length; i++) {
+            h ^= s.charCodeAt(i);
+            h = Math.imul(h, 0x01000193);
+        }
+        return h >>> 0;
+    }
+    function getPlotEssentialsDefinedNames() {
+        if (peNamesSet !== null) return peNamesSet;
+        const peText = (typeof state === "object" && state && state.memory && typeof state.memory.context === "string")
+            ? state.memory.context
+            : "";
+        if (!peText.trim()) {
+            peNamesSet = new Set();
+            return peNamesSet;
+        }
+        const h = fnv1a32(peText);
+        const cache = AC?.database?.peCache;
+        if (cache && cache.hash === h && Array.isArray(cache.names)) {
+            peNamesSet = new Set(cache.names);
+            return peNamesSet;
+        }
+        memoized.clear();
+        const parsed = new Set();
+        const headingRx = /^(?:[-*•#]+\s*)?(?:\*\*)?(\p{Lu}[\p{L}\p{N}' ._-]{1,38}?)(?:\s*:\s*\*\*|\s*(?:\*\*)?\s*:)/u;
+        for (const rawLine of peText.split(/\r?\n/)) {
+            const line = rawLine.trim();
+            if (!line) continue;
+            const m = line.match(headingRx);
+            if (!m || !m[1]) continue;
+            const name = m[1].trim().replace(/\s+/g, " ");
+            const lower = name.toLowerCase();
+            if (name.length >= 2 && !PE_GENERIC_HEADINGS.has(lower)) {
+                parsed.add(lower);
+            }
+        }
+        if (cache && typeof cache === "object") {
+            cache.hash = h;
+            cache.names = [...parsed];
+        }
+        peNamesSet = parsed;
+        return peNamesSet;
+    }
     function isECCard(card) {
         if (!card || typeof card !== "object") return false;
         if (/{updates:\s*(?:true|false),\s*limit:\s*\d+}/i.test(String(card.description || ""))) return true;
@@ -10096,6 +10174,7 @@ description: {1 concise sentence narrative summary}
         if (!card || typeof card !== "object") return true;
         if (card.type === SYS_CONFIG_TYPE || card.type === SYS_TASK_TYPE) return true;
         if (/^(?:Test|System|Sys|Config|Debug|Task)$/i.test(String(card.type || "").trim())) return true;
+        if (/^Orig:\s*/i.test(String(card.title || "").trim())) return true;
         if (isProtectedInteropCard(card)) return true;
         return false;
     }
@@ -10273,7 +10352,27 @@ description: {1 concise sentence narrative summary}
                         + `================================\n\n`;
                     logEvent(`/${cmdPrefix} info`);
                 } else if (cli.flags.scan) {
-                    Internal.getUsedTitles(true);
+                    const usedTitlesList = Internal.getUsedTitles(true);
+                    if (cli.flags.pe) {
+                        peNamesSet = null;
+                        const peNames = getPlotEssentialsDefinedNames();
+                        const usedSet = new Set(usedTitlesList.map(t => String(t || "").toLowerCase()));
+                        const uncarded = [...peNames].filter(name => !checkPlurals(name, t => usedSet.has(t), true));
+                        const lines = [
+                            `/${cmdPrefix} scan (PE) -> Found ${uncarded.length} uncarded structured ${uncarded.length === 1 ? "entity" : "entities"} in Plot Essentials:`
+                        ];
+                        if (uncarded.length === 0) {
+                            lines.push("    (No uncarded structured entities found in Plot Essentials.)");
+                        } else {
+                            uncarded.forEach((n, idx) => {
+                                const display = n.replace(/(^|\s)\p{L}/gu, ch => ch.toUpperCase());
+                                lines.push(`    ${idx + 1}. ${display}`);
+                            });
+                            lines.push(`  Tip: Run /${cmdPrefix.toLowerCase()} "<Name>" -p to generate a Story Card using Plot Essentials.`);
+                        }
+                        result += lines.join("\n") + "\n\n";
+                        logEvent(`/${cmdPrefix} scan --pe (${uncarded.length})`);
+                    } else {
                     const ranked = getRankedCandidates();
                     const cooldownMax = AC.config.addCardCooldown ?? 28;
                     const cooldownCur = AC.generation.cooldown ?? 0;
@@ -10295,6 +10394,7 @@ description: {1 concise sentence narrative summary}
                     }
                     result += lines.join("\n") + "\n\n";
                     logEvent(`/${cmdPrefix} scan (${ranked.length})`);
+                    }
                 } else if (cli.flags.next) {
                     Internal.getUsedTitles(true);
                     const ranked = getRankedCandidates();
@@ -11770,7 +11870,8 @@ description: {1 concise sentence narrative summary}
         if ((AC.config.playerCardMode || "readonly") !== "full" && isProtectedPlayerTitle(title)) {
             return true;
         }
-        return checkPlurals(title, t => (isUsed(t) || isBanned(t)));
+        const peNames = (AC.config.skipPlotEssentialsEntities !== false) ? getPlotEssentialsDefinedNames() : null;
+        return checkPlurals(title, t => (isUsed(t) || isBanned(t) || (peNames !== null && peNames.has(t))));
     }
     function isBanned(lowerTitle, getUsedIsExternal) {
         if (isSystemBanned(lowerTitle)) {
@@ -12002,6 +12103,7 @@ description: {1 concise sentence narrative summary}
     function clearTransientTitles() {
         AC.database.titles.used = [];
         [used, forenames, surnames].forEach(nameset => nameset.clear());
+        peNamesSet = null;
         return;
     }
     function banTitle(title, isFinalAssignment) {

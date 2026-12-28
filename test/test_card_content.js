@@ -842,8 +842,8 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     assert(pendingMira && pendingMira.title === "Mira Solis", "Expected Mira Solis queued for conversion");
     assert(pendingMira.prompt.includes("Secretly repairs forbidden automatons."),
         `Expected -N/--notes to include card description in prompt, got: ${pendingMira.prompt}`);
-    assert(sandbox.storyCards.some(c => c.title === "Mira Solis" && c.entry === "A clockmaker with brass spectacles."),
-        "Expected original non-EC card to be preserved after --convert");
+    assert(sandbox.storyCards.some(c => c.title === "Orig: Mira Solis" && c.keys === "" && c.description.includes("{triggers: mira, mira solis}") && c.entry === "A clockmaker with brass spectacles."),
+        "Expected original non-EC card archived as 'Orig: Mira Solis' with triggers moved to Notes");
 
     console.log("   ✔ Test 17 passed: /ec --redo non-EC guard & /ec --convert (-c) with --notes (-N) verified");
 }
@@ -938,11 +938,11 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     callHook("context", "Story begins.", false);
     callHook("output", "");
 
-    // 1. Colon and # title comments keep UI title while using baseTitle for {title:} and keys
+    // 1. Colon and # title comments strip comment from card.title, {title:}, and keys while passing role context
     sandbox.info.actionCount = 2;
     callHook("input", '/ec "Christine: Step Aunt" -p');
     const christineP = sandbox.state.AutoCards.generation.pending.pop();
-    assert(christineP && christineP.title === "Christine: Step Aunt", `Expected full UI title, got: ${christineP && christineP.title}`);
+    assert(christineP && christineP.title === "Christine", `Expected clean base title, got: ${christineP && christineP.title}`);
     assert(christineP.keys === "Christine", `Expected keys built from baseTitle 'Christine', got: ${christineP.keys}`);
     assert(christineP.entry.includes("entity: Christine") && !christineP.entry.includes("Step Aunt"),
         `Expected entity header to use baseTitle only, got: ${christineP.entry}`);
@@ -952,7 +952,7 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     sandbox.info.actionCount = 3;
     callHook("input", '/ec "Marine # Ex girlfriend" -p');
     const marineP = sandbox.state.AutoCards.generation.pending.pop();
-    assert(marineP && marineP.title === "Marine # Ex girlfriend", `Expected # comment preserved in title, got: ${marineP && marineP.title}`);
+    assert(marineP && marineP.title === "Marine", `Expected # comment stripped from title, got: ${marineP && marineP.title}`);
     assert(marineP.keys.startsWith("Marine ") || marineP.keys.includes("Marine'"), `Expected Marine keys, got: ${marineP.keys}`);
 
     // 2. Colon without whitespace ("Re:Zero") must NOT split
@@ -998,9 +998,11 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
         `Expected 2 non-EC cards queued by -C, got: ${convAllOut}`);
     const q = sandbox.state.AutoCards.generation.pending;
     assert(q.length === 2, `Expected 2 pending conversions, got: ${q.length}`);
-    assert(q[0].title === "Christine: Step Aunt" && q[0].limit === 1200, `Unexpected first queued card: ${JSON.stringify(q[0])}`);
+    assert(q[0].title === "Christine" && q[0].limit === 1200, `Unexpected first queued card: ${JSON.stringify(q[0])}`);
     assert(q[0].prompt.includes("${playerName}"), `Expected \${playerName} placeholder preserved in prompt, got: ${q[0].prompt}`);
     assert(q[0].prompt.includes("**Role:** Step-aunt"), `Expected -N notes included in prompt`);
+    assert(sandbox.storyCards.some(c => c.title === "Orig: Christine: Step Aunt" && c.keys === ""),
+        "Expected Christine original card archived as Orig: with empty keys");
 
     // Re-running --convert --all while already pending must queue 0 duplicates
     sandbox.info.actionCount = 6;
@@ -1077,6 +1079,60 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     console.log("   ✔ Test 20 passed: Container class integration & containerizeForeignContext verified");
 }
 
+// =========================================================================
+// Test 21: Plot Essentials (PE) FNV-1a Cache, Auto-Skip & /ec -s --pe
+// =========================================================================
+{
+    const { sandbox, callHook } = createEnv();
+    sandbox.info.maxChars = 16000;
+    sandbox.state.memory = {
+        context: [
+            "Setting: A rain-slicked harbor city.",
+            "**Elena:** A guarded accountant at Larion Shipping.",
+            "- Élodie: Quiet archivist at the Athenaeum.",
+            "Marcus: Former dockmaster."
+        ].join("\n")
+    };
+
+    sandbox.info.actionCount = 1;
+    callHook("context", "Init", false);
+    callHook("output", "");
+
+    // 1. /ec -s --pe lists structured PE entities without Story Cards (excludes Setting:)
+    sandbox.info.actionCount = 2;
+    const scanPeOut = callHook("input", "/ec -s --pe") + "\n" + callHook("output", "");
+    assert(scanPeOut.includes("/EC scan (PE) -> Found 3 uncarded structured entities in Plot Essentials:"),
+        `Expected 3 uncarded PE entities, got: ${scanPeOut}`);
+    assert(scanPeOut.includes("Elena") && scanPeOut.includes("Élodie") && scanPeOut.includes("Marcus"),
+        `Expected Elena, Élodie, and Marcus listed, got: ${scanPeOut}`);
+    assert(!scanPeOut.includes("Setting"), `Generic 'Setting:' header must be excluded, got: ${scanPeOut}`);
+    assert(sandbox.state.AutoCards.database.peCache.hash !== null, "Expected FNV-1a peCache.hash populated");
+
+    // 2. Manual /ec "Elena" -p still works even though Elena is in PE
+    sandbox.info.actionCount = 3;
+    callHook("input", '/ec "Elena" -p');
+    const elenaPending = sandbox.state.AutoCards.generation.pending.pop();
+    assert(elenaPending && elenaPending.title === "Elena", "Manual /ec Elena -p must not be blocked by PE");
+
+    // 3. Auto-mode candidate detection skips PE-defined names (Marcus) while allowing non-PE names (Silas)
+    sandbox.state.AutoCards.config.cardCreationTrigger = "auto";
+    sandbox.info.actionCount = 4;
+    sandbox.history.push({ text: "Marcus and Silas walked down the pier.", type: "story" });
+    callHook("output", "Marcus and Silas walked down the pier.");
+    const cands = sandbox.state.AutoCards.database.titles.candidates.map(c => c[0].toLowerCase());
+    assert(!cands.includes("marcus"), `Auto-mode should skip PE-defined Marcus, got candidates: ${cands}`);
+
+    // 4. Editing PE updates peCache.hash and invalidates memoized cache immediately
+    const oldHash = sandbox.state.AutoCards.database.peCache.hash;
+    sandbox.state.memory.context += "\nSilas: Dockside bartender.";
+    sandbox.info.actionCount = 5;
+    const scanPe2 = callHook("input", "/ec -s --pe") + "\n" + callHook("output", "");
+    assert(sandbox.state.AutoCards.database.peCache.hash !== oldHash, "Expected peCache.hash to update when PE changes");
+    assert(scanPe2.includes("Silas"), `Expected newly added Silas in PE scan, got: ${scanPe2}`);
+
+    console.log("   ✔ Test 21 passed: PE FNV-1a cache, auto-skip, & /ec -s --pe verified");
+}
+
 console.log("\n==================================================================");
-console.log("  🎉 ALL 20 ENTITY-CARDS CONTENT & SYSCONFIG TESTS PASSED (100%)");
+console.log("  🎉 ALL 21 ENTITY-CARDS CONTENT & SYSCONFIG TESTS PASSED (100%)");
 console.log("==================================================================\n");
