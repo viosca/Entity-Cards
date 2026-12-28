@@ -902,7 +902,7 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     sandbox.info.actionCount = 6;
     callHook("input", '/ec "Elena (Lena) Vance" -p');
     const lenaPending = sandbox.state.AutoCards.generation.pending.pop();
-    assert(lenaPending && lenaPending.title === "Elena Lena Vance",
+    assert(lenaPending && lenaPending.title === "Elena (Lena) Vance",
         `Expected normal (Lena) content preserved in title, got: ${lenaPending && lenaPending.title}`);
 
     // 6. -k / --keys instant regeneration & redoCard preserving {key: ...} + oldCard.type
@@ -959,7 +959,7 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     sandbox.info.actionCount = 4;
     callHook("input", '/ec "Re:Zero" -loc');
     const reZeroP = sandbox.state.AutoCards.generation.pending.pop();
-    assert(reZeroP && reZeroP.title === "Re Zero", `Expected Re:Zero not to split on colon without space, got: ${reZeroP && reZeroP.title}`);
+    assert(reZeroP && reZeroP.title === "Re:Zero", `Expected Re:Zero preserved intact, got: ${reZeroP && reZeroP.title}`);
 
     // 3. -C / --convert-all skips EC cards & system cards, preserves originals, and is idempotent
     sandbox.storyCards.push(
@@ -1133,6 +1133,77 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     console.log("   ✔ Test 21 passed: PE FNV-1a cache, auto-skip, & /ec -s --pe verified");
 }
 
+// =========================================================================
+// Test 22: Permissive Manual/Convert Titles, (*nick1, nick2, *nick3), *"Big John", & Orig: Guard
+// =========================================================================
+{
+    const { sandbox, callHook } = createEnv();
+    sandbox.info.maxChars = 16000;
+    sandbox.info.actionCount = 1;
+    callHook("context", "Story begins.", false);
+    callHook("output", "");
+
+    // 1. Multi-item (*nick1, nick2, *nick3) strips (...) and extracts only *-marked items
+    sandbox.info.actionCount = 2;
+    callHook("input", '/ec "Robert (*nick1, nick2, *nick3) Viosca" -p');
+    const nickP = sandbox.state.AutoCards.generation.pending.pop();
+    assert(nickP && nickP.title === "Robert Viosca", `Expected (*) comment stripped, got: ${nickP && nickP.title}`);
+    assert(nickP.description.includes("{key: nick1, nick3}"), `Expected {key: nick1, nick3}, got: ${nickP.description}`);
+    assert(!nickP.description.includes("nick2"), `Unmarked nick2 should not be a focus key, got: ${nickP.description}`);
+
+    // 2. Hidden (*Big John) and visible *"Big John" preserve multi-word phrase without splitting "Big"
+    sandbox.info.actionCount = 3;
+    callHook("input", '/ec "Johnathan (*Big John) Smith" -p');
+    const bigJohnHidden = sandbox.state.AutoCards.generation.pending.pop();
+    assert(bigJohnHidden && bigJohnHidden.title === "Johnathan Smith", `Got: ${bigJohnHidden && bigJohnHidden.title}`);
+    assert(bigJohnHidden.keys.includes("Big John") && !bigJohnHidden.keys.split(",").includes("Big"),
+        `Expected verbatim 'Big John' without standalone 'Big', got: ${bigJohnHidden.keys}`);
+
+    sandbox.info.actionCount = 4;
+    callHook("input", `/ec 'Marcus *"Big Mac" Vance' -p`);
+    const bigMacVis = sandbox.state.AutoCards.generation.pending.pop();
+    assert(bigMacVis && bigMacVis.title === "Marcus Big Mac Vance", `Got: ${bigMacVis && bigMacVis.title}`);
+    assert(bigMacVis.keys.includes("Big Mac") && !bigMacVis.keys.split(",").includes("Big"),
+        `Expected verbatim 'Big Mac' without standalone 'Big', got: ${bigMacVis.keys}`);
+
+    // 3. Permissive 1-char & #digit manual cards survive subsequent getUsedTitles turns intact
+    sandbox.storyCards.push(
+        { title: "Q", type: "Person", keys: "Q", entry: "{title: Q}\nentity: Q\ntype: Person", description: "{updates: true, limit: 3200}" },
+        { title: "#1", type: "Person", keys: "#1", entry: "{title: #1}\nentity: #1\ntype: Person", description: "{updates: true, limit: 3200}" },
+        { title: "Behind door #5", type: "Location", keys: "Behind door #5", entry: "{title: Behind door #5}\nentity: Behind door #5\ntype: Location", description: "{updates: true, limit: 3200}" }
+    );
+    sandbox.info.actionCount = 5;
+    callHook("context", "Q and #1 stood Behind door #5.", false);
+    callHook("output", "");
+    assert(sandbox.storyCards.some(c => c.title === "Q" && c.entry.includes("{title: Q}")), "Expected 1-char card Q to survive getUsedTitles");
+    assert(sandbox.storyCards.some(c => c.title === "#1" && c.entry.includes("{title: #1}")), "Expected #1 to survive getUsedTitles");
+    assert(sandbox.storyCards.some(c => c.title === "Behind door #5" && c.entry.includes("{title: Behind door #5}")), "Expected Behind door #5 to survive getUsedTitles");
+
+    // 4. --convert --all skips "# Notes", ": Divider", and "---", while converting "Dock #4"
+    sandbox.storyCards.push(
+        { title: "# Notes", type: "character", keys: "", entry: "Just scenario notes.", description: "" },
+        { title: ": Divider", type: "character", keys: "", entry: "Section break.", description: "" },
+        { title: "---", type: "character", keys: "", entry: "Line break.", description: "" },
+        { title: "Dock #4", type: "location", keys: "Dock #4", entry: "A rainy cargo dock.", description: "" },
+        { title: "Orig: Legacy", type: "character", keys: "", entry: "Old backup.", description: "{triggers: Legacy}" }
+    );
+    sandbox.info.actionCount = 6;
+    const convAllOut = callHook("input", "/ec -C") + "\n" + callHook("output", "");
+    assert(convAllOut.includes("Success!"), `Expected -C to convert Dock #4, got: ${convAllOut}`);
+    const convTitles = sandbox.state.AutoCards.generation.pending.map(p => p.title);
+    assert(convTitles.includes("Dock #4"), `Expected Dock #4 queued, got: ${convTitles}`);
+    assert(!convTitles.some(t => t.includes("Notes") || t.includes("Divider") || t === "---"),
+        `Comment/punctuation cards must be skipped by -C, got: ${convTitles}`);
+
+    // 5. Orig: cards cannot be matched as "Orig" or converted via -c
+    sandbox.info.actionCount = 7;
+    const origConvOut = callHook("input", '/ec -c "Orig: Legacy"') + "\n" + callHook("output", "");
+    assert(origConvOut.includes("Cannot convert protected or system Story Card"),
+        `Expected Orig: card conversion blocked, got: ${origConvOut}`);
+
+    console.log("   ✔ Test 22 passed: Permissive titles, (*nick1, nick2, *nick3), *\"Big John\", & Orig: guard verified");
+}
+
 console.log("\n==================================================================");
-console.log("  🎉 ALL 21 ENTITY-CARDS CONTENT & SYSCONFIG TESTS PASSED (100%)");
+console.log("  🎉 ALL 22 ENTITY-CARDS CONTENT & SYSCONFIG TESTS PASSED (100%)");
 console.log("==================================================================\n");

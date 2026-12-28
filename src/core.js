@@ -471,7 +471,7 @@ function AutoCards(inHook, inText, inStop) {
     // ("*" by default)
 
     // Title comment markers (string, "rx:<pattern>", RegExp, or array; null/empty disables)
-    let DEFAULT_TITLE_COMMENT_MARKER = ["rx::\\s+", "#"]
+    let DEFAULT_TITLE_COMMENT_MARKER = ["rx::\\s+", "rx:#\\s+"]
     // (["rx::\\s+", "#"] by default; "rx:" prefix survives JSON state serialization)
 
     // Skip auto-generating Story Cards for entities already defined via structured Plot Essentials headings?
@@ -5624,11 +5624,26 @@ description: {1 concise sentence narrative summary}
             const effectiveFocusWords = keySpec.focusWords.length > 0
                 ? keySpec.focusWords
                 : (Array.isArray(request.focusWords) ? request.focusWords : []);
-            const titleKeyPair = formatTitle(keySpec.cleanTitle, allowBypass && isManual);
+            const titleKeyPair = (allowBypass && isManual)
+                ? normalizeManualTitle(keySpec.cleanTitle)
+                : formatTitle(keySpec.cleanTitle, false);
             const entityTitle = predefinedPair[0] || titleKeyPair.newTitle;
             const cardTitle = request.displayTitle || entityTitle;
+            const manualDuplicate = (() => {
+                if (!allowBypass || !isManual || !entityTitle || predefinedPair[0]) return false;
+                const lower = entityTitle.toLowerCase();
+                if (!request.preserveOriginal) {
+                    return isUsedOrBanned(entityTitle, true);
+                }
+                const srcRaw = String(request.sourceCard?.title || "").trim().toLowerCase();
+                const srcBase = normalizeManualTitle(
+                    extractKeyFocusSpec(splitTitleComment(request.sourceCard?.title || "").baseTitle).cleanTitle
+                ).newTitle.toLowerCase();
+                return used.has(lower) && lower !== srcRaw && lower !== srcBase;
+            })();
             if (
                 (entityTitle === "")
+                || manualDuplicate
                 || (!isManual && (AC.config.playerCardMode || "readonly") !== "full" && isProtectedPlayerTitle(entityTitle))
                 || (("title" in AC.generation.workpiece) && (cardTitle === AC.generation.workpiece.title || entityTitle === AC.generation.workpiece.title))
                 || (isAwaitingGeneration() && (AC.generation.pending.some(pendingWorkpiece => (
@@ -5840,7 +5855,7 @@ description: {1 concise sentence narrative summary}
             if (preserveOriginal) {
                 const commentSpec = splitTitleComment(oldCard.title || request.title);
                 const keySpec = extractKeyFocusSpec(commentSpec.baseTitle);
-                const cleanConvBase = formatTitle(keySpec.cleanTitle, true).newTitle
+                const cleanConvBase = normalizeManualTitle(keySpec.cleanTitle).newTitle
                     || keySpec.cleanTitle
                     || oldCard.title;
                 request.displayTitle = cleanConvBase;
@@ -5968,9 +5983,15 @@ description: {1 concise sentence narrative summary}
                 if ((card.type === SYS_CONFIG_TYPE) || (card.type === SYS_TASK_TYPE) || isProtectedInteropCard(card)) {
                     continue;
                 }
+                const allowManualBypass = (AC.config.manualBypassTitleFilters !== false);
+                function parseManualRegistryTitle(raw) {
+                    return allowManualBypass
+                        ? normalizeManualTitle(raw).newTitle
+                        : formatTitle(raw, true).newTitle;
+                }
                 // An ideal auto-card's entry starts with "{title: Example of Greatness}" (example)
                 // An ideal auto-card's description contains "{updates: true, limit: 3200}" (example)
-                if (checkPlurals(denumberName(stripStatusBadge(card.title.replace("\n", ""))), t => (isSystemBanned(t) || Internal.getBannedTitles().map(b => b.toLowerCase()).includes(t)))) {
+                if (checkPlurals(denumberName(stripStatusBadge(card.title.replace("\n", ""))), t => (isSystemBanned(t) || Internal.getBannedTitles().map(b => b.toLowerCase()).includes(t)), allowManualBypass)) {
                     checkRemaining();
                     continue;
                 } else if (!card.keys.includes(",")) {
@@ -6040,7 +6061,7 @@ description: {1 concise sentence narrative summary}
                     let title = "";
                     if (typeof hasEntryTitle === "string") {
                         repair = true;
-                        title = formatTitle(hasEntryTitle, true).newTitle;
+                        title = parseManualRegistryTitle(hasEntryTitle);
                         if (hasDescTitle && bad()) {
                             title = parseTitle(false);
                         }
@@ -6060,7 +6081,7 @@ description: {1 concise sentence narrative summary}
                     }
                     if (bad()) {
                         repair = true;
-                        title = formatTitle(card.title, true).newTitle;
+                        title = parseManualRegistryTitle(card.title);
                         if (bad()) {
                             release = true;
                         } else {
@@ -6077,7 +6098,7 @@ description: {1 concise sentence narrative summary}
                         }
                     }
                     function bad() {
-                        return ((title === "") || checkPlurals(title, t => auto.has(t)));
+                        return ((title === "") || checkPlurals(title, t => auto.has(t), allowManualBypass));
                     }
                     function parseTitle(fromEntry) {
                         const [sourceType, sourceText] = (function() {
@@ -6089,17 +6110,17 @@ description: {1 concise sentence narrative summary}
                         })()
                         switch(sourceType) {
                         case 1: {
-                            return formatTitle(isolateProperty(
+                            return parseManualRegistryTitle(isolateProperty(
                                 sourceText,
                                 /titles?\s*:[\s\S]*?}/i,
                                 /(?:titles?\s*:|})/gi
-                            ), true).newTitle; }
+                            )); }
                         case 2: {
-                            return formatTitle(isolateProperty(
+                            return parseManualRegistryTitle(isolateProperty(
                                 sourceText,
                                 /titles?\s*:[\s\S]*?(?:(?:limit|update)s?\s*:|})/i,
                                 /(?:(?:title|update|limit)s?\s*:|})/gi
-                            ), true).newTitle; }
+                            )); }
                         default: {
                             return ""; }
                         }
@@ -6283,7 +6304,7 @@ description: {1 concise sentence narrative summary}
                         if (seen.has(literalTitles[i])) {
                             continue;
                         }
-                        const manualTitle = (i === 0) ? formatTitle(rawLiteral, true).newTitle : "";
+                        const manualTitle = (i === 0) ? parseManualRegistryTitle(rawLiteral) : "";
                         if (manualTitle !== "") {
                             seen.add(manualTitle);
                         }
@@ -6663,7 +6684,7 @@ description: {1 concise sentence narrative summary}
         let bestMatch = "";
         for (const rx of matchers) {
             const m = rx.exec(inputStr);
-            if (m && m.index > 0 && (bestIdx === -1 || m.index < bestIdx)) {
+            if (m && m.index >= 0 && (bestIdx === -1 || m.index < bestIdx)) {
                 bestIdx = m.index;
                 bestMatch = m[0];
             }
@@ -6673,10 +6694,10 @@ description: {1 concise sentence narrative summary}
         }
         const baseTitle = inputStr.slice(0, bestIdx).trim();
         const comment = inputStr.slice(bestIdx + bestMatch.length).trim();
-        if (!baseTitle) {
-            return { displayTitle: inputStr, baseTitle: inputStr, separator: "", comment: "" };
-        }
         const normalizedSep = bestMatch.startsWith(":") ? ": " : (bestMatch.trim() === "#" ? " # " : bestMatch);
+        if (!baseTitle) {
+            return { displayTitle: inputStr, baseTitle: "", separator: normalizedSep, comment };
+        }
         return {
             displayTitle: comment ? (baseTitle + normalizedSep + comment) : baseTitle,
             baseTitle,
@@ -6701,17 +6722,38 @@ description: {1 concise sentence narrative summary}
         }
         const esc = escapeRxLiteral(marker);
         const focusWords = [];
+        const seenFocus = new Set();
+        function pushFocus(raw) {
+            const w = String(raw || "").replace(/^[,.;:!?]+|[,.;:!?]+$/g, "").trim();
+            if (!w) return;
+            const low = w.toLowerCase();
+            if (!seenFocus.has(low)) {
+                seenFocus.add(low);
+                focusWords.push(w);
+            }
+        }
         let cleaned = inputStr;
-        const parenRx = new RegExp("\\(\\s*" + esc + "([^\\s)]+)\\s*\\)", "g");
-        cleaned = cleaned.replace(parenRx, (_, word) => {
-            const w = String(word || "").replace(/^[,.;:!?]+|[,.;:!?]+$/g, "").trim();
-            if (w) focusWords.push(w);
+        const parenRx = /\(([^()]+)\)/g;
+        cleaned = cleaned.replace(parenRx, (full, inner) => {
+            if (!inner.includes(marker)) return full;
+            const parts = inner.split(",");
+            for (const part of parts) {
+                const p = part.trim();
+                if (p.startsWith(marker)) {
+                    pushFocus(p.slice(marker.length));
+                }
+            }
             return " ";
         });
-        const inlineRx = new RegExp("(^|\\s)" + esc + "([^\\s" + esc + "]+)", "g");
+        const quotedRx = new RegExp("(^|\\s)" + esc + "(?:\"([^\"]+)\"|\\u201C([^\\u201D]+)\\u201D)", "g");
+        cleaned = cleaned.replace(quotedRx, (_, lead, dq, sq) => {
+            const phrase = String(dq || sq || "").trim();
+            if (phrase) pushFocus(phrase);
+            return lead + phrase;
+        });
+        const inlineRx = new RegExp("(^|\\s)" + esc + "([^\\s" + esc + "\"\\u201C\\u201D]+)", "g");
         cleaned = cleaned.replace(inlineRx, (_, lead, word) => {
-            const w = String(word || "").replace(/^[,.;:!?]+|[,.;:!?]+$/g, "").trim();
-            if (w) focusWords.push(w);
+            pushFocus(word);
             return lead + word;
         });
         return {
@@ -6762,12 +6804,35 @@ description: {1 concise sentence narrative summary}
             .map(w => String(w || "").trim())
             .filter(Boolean);
         if (!isPerson || (words.length <= 1 && explicitTargets.length === 0)) {
-            return buildKeys(String(keysStart || ""), cleanFull);
+            const base = buildKeys(String(keysStart || ""), cleanFull);
+            if (explicitTargets.length === 0) return base;
+            const out = base ? base.split(",").filter(Boolean) : [];
+            const seenNonPerson = new Set(out.map(t => t.toLowerCase()));
+            for (const fw of explicitTargets) {
+                const low = fw.toLowerCase();
+                if (!seenNonPerson.has(low)) {
+                    seenNonPerson.add(low);
+                    out.push(fw);
+                }
+            }
+            let packed = out[0] || "";
+            for (let i = 1; i < out.length; i++) {
+                if ((packed.length + 1 + out[i].length) < 101) packed += "," + out[i];
+            }
+            return packed;
         }
         const targets = explicitTargets.length > 0 ? explicitTargets : [pickDefaultFocusWord(words)].filter(Boolean);
         const seed = [cleanFull];
         const seen = new Set([cleanFull.toLowerCase()]);
         for (const fw of targets) {
+            if (/\s/.test(fw)) {
+                const lower = fw.toLowerCase();
+                if (!seen.has(lower)) {
+                    seen.add(lower);
+                    seed.push(fw);
+                }
+                continue;
+            }
             const expanded = buildKeys("", fw).split(",").filter(Boolean);
             for (const tok of expanded) {
                 const lower = tok.toLowerCase();
@@ -7269,7 +7334,9 @@ description: {1 concise sentence narrative summary}
             return [exactTitleCard, false, String(exactTitleCard.title || "").trim().replace(/\s+/g, " ").toLowerCase()];
         }
         const isNonSystem = card => (
-            card && card.type !== SYS_CONFIG_TYPE && card.type !== SYS_TASK_TYPE && !isProtectedInteropCard(card)
+            card && card.type !== SYS_CONFIG_TYPE && card.type !== SYS_TASK_TYPE
+            && !/^Orig:\s*/i.test(String(card.title || "").trim())
+            && !isProtectedInteropCard(card)
         );
         const keyCard = Internal.getCard(card => {
             if (!isNonSystem(card)) return false;
@@ -7291,8 +7358,9 @@ description: {1 concise sentence narrative summary}
         }
         const baseFallbackCard = Internal.getCard(card => {
             if (!isNonSystem(card)) return false;
-            const base = splitTitleComment(card.title).baseTitle.toLowerCase();
-            return base === titleKey || base.replace(/_/g, " ") === titleNorm;
+            const commentBase = splitTitleComment(card.title).baseTitle;
+            const base = extractKeyFocusSpec(commentBase).cleanTitle.toLowerCase();
+            return base && (base === titleKey || base.replace(/_/g, " ") === titleNorm);
         });
         if (baseFallbackCard !== null) {
             return [baseFallbackCard, false, String(baseFallbackCard.title || "").trim().replace(/\s+/g, " ").toLowerCase()];
@@ -7803,8 +7871,10 @@ description: {1 concise sentence narrative summary}
                         for (const card of snapshot) {
                             if (isNonConvertibleSystemCard(card) || isECCard(card)) continue;
                             const cTitle = String(card.title || "").trim();
-                            const cBase = splitTitleComment(cTitle).baseTitle.toLowerCase();
-                            if (!cTitle || existingECNames.has(cTitle.toLowerCase()) || existingECNames.has(cBase)) {
+                            const cBaseRaw = splitTitleComment(cTitle).baseTitle;
+                            const cClean = extractKeyFocusSpec(cBaseRaw).cleanTitle;
+                            const cBase = cClean.toLowerCase();
+                            if (!cTitle || !cBaseRaw || !/[\p{L}\p{N}]/u.test(cClean) || existingECNames.has(cTitle.toLowerCase()) || existingECNames.has(cBase)) {
                                 continue;
                             }
                             let notesDetails = "";
@@ -7963,7 +8033,7 @@ description: {1 concise sentence narrative summary}
                                     if (!matchingCard) {
                                         return [" convert", false, "No matching Story Card found for \"" + request.title + "\""];
                                     }
-                                    if (matchingCard.type === SYS_CONFIG_TYPE || matchingCard.type === SYS_TASK_TYPE || isProtectedInteropCard(matchingCard)) {
+                                    if (isNonConvertibleSystemCard(matchingCard)) {
                                         return [" convert", false, "Cannot convert protected or system Story Card \"" + matchingCard.title + "\""];
                                     }
                                     if (isECCard(matchingCard)) {
@@ -8611,6 +8681,27 @@ description: {1 concise sentence narrative summary}
     function see(arr) {
         return String.fromCharCode(...arr.map(n => Math.sqrt(n / 33)));
     }
+    function normalizeManualTitle(rawTitle) {
+        let title = String(rawTitle || "")
+            .slice(String(rawTitle || "").indexOf("\u200B") + 1)
+            .replace(/[\u200B-\u200D]+/g, "")
+            .trim()
+            .replace(/\s+/g, " ");
+        if (!title || !/[\p{L}\p{N}]/u.test(title)) {
+            return O.f({ newTitle: "", newKey: "" });
+        }
+        if (title.length > 98) {
+            const words = title.split(" ");
+            while (words.length > 1 && words.join(" ").length > 98) {
+                words.pop();
+            }
+            title = words.join(" ").trim();
+            if (title.length > 98) {
+                title = title.slice(0, 98).trim();
+            }
+        }
+        return O.f({ newTitle: title, newKey: title });
+    }
     function formatTitle(title, isManual = false) {
         const input = title;
         let useMemo = false;
@@ -8759,14 +8850,14 @@ description: {1 concise sentence narrative summary}
     }
     // I really hate english grammar
     function checkPlurals(title, predicate, isManual = false) {
-        const minLen = isManual ? 2 : 3;
+        const minLen = isManual ? 1 : 3;
         function check(t) { return ((t.length < minLen) || (100 < t.length) || predicate(t)); }
         const t = title.toLowerCase();
         if (check(t)) { return true; }
         // s>p : singular -> plural : p>s: plural -> singular
         switch(t[t.length - 1]) {
         // p>s : s -> _ : Birds -> Bird
-        case "s": if (check(t.slice(0, -1))) { return true; }
+        case "s": if (t.length > 1 && check(t.slice(0, -1))) { return true; }
         case "x":
         // s>p : s, x, z -> ses, xes, zes : Mantis -> Mantises
         case "z": if (check(t + "es")) { return true; }
@@ -8775,34 +8866,34 @@ description: {1 concise sentence narrative summary}
         case "o": if (check(t + "es") || check(t + "s")) { return true; }
             break;
         // p>s : i -> us : Cacti -> Cactus
-        case "i": if (check(t.slice(0, -1) + "us")) { return true; }
+        case "i": if (t.length > 1 && check(t.slice(0, -1) + "us")) { return true; }
         // s>p : i, y -> ies : Kitty -> Kitties
-        case "y": if (check(t.slice(0, -1) + "ies")) { return true; }
+        case "y": if (t.length > 1 && check(t.slice(0, -1) + "ies")) { return true; }
             break;
         // s>p : f -> ves : Wolf -> Wolves
-        case "f": if (check(t.slice(0, -1) + "ves")) { return true; }
+        case "f": if (t.length > 1 && check(t.slice(0, -1) + "ves")) { return true; }
         // s>p : !(s, x, z, i, y) -> +s : Turtle -> Turtles
         default: if (check(t + "s")) { return true; }
             break;
         } switch(t.slice(-2)) {
         // p>s : es -> _ : Foxes -> Fox
-        case "es": if (check(t.slice(0, -2))) { return true; } else if (
-            (t.endsWith("ies") && (
+        case "es": if (t.length > 2 && check(t.slice(0, -2))) { return true; } else if (
+            (t.endsWith("ies") && t.length > 3 && (
                 // p>s : ies -> y : Bunnies -> Bunny
                 check(t.slice(0, -3) + "y")
                 // p>s : ies -> i : Ravies -> Ravi
                 || check(t.slice(0, -2))
             // p>s : es -> is : Crises -> Crisis
-            )) || check(t.slice(0, -2) + "is")) { return true; }
+            )) || (t.length > 2 && check(t.slice(0, -2) + "is"))) { return true; }
             break;
         // s>p : us -> i : Cactus -> Cacti
-        case "us": if (check(t.slice(0, -2) + "i")) { return true; }
+        case "us": if (t.length > 2 && check(t.slice(0, -2) + "i")) { return true; }
             break;
         // s>p : is -> es : Thesis -> Theses
-        case "is": if (check(t.slice(0, -2) + "es")) { return true; }
+        case "is": if (t.length > 2 && check(t.slice(0, -2) + "es")) { return true; }
             break;
         // s>p : fe -> ves : Knife -> Knives
-        case "fe": if (check(t.slice(0, -2) + "ves")) { return true; }
+        case "fe": if (t.length > 2 && check(t.slice(0, -2) + "ves")) { return true; }
             break;
         case "sh":
         // s>p : sh, ch -> shes, ches : Fish -> Fishes
@@ -9075,7 +9166,7 @@ description: {1 concise sentence narrative summary}
                     used.add("%@%");
                 }
             }
-            return used.has(lowerTitle);
+            return used.has(lowerTitle) || (isManual && used.has(lowerTitle.replace(/_/g, " ")));
         }
         if (isManual) {
             return checkPlurals(title, t => (isUsed(t) || isSystemBanned(t)), true);
@@ -9109,12 +9200,29 @@ description: {1 concise sentence narrative summary}
         return bans.has(lowerTitle);
     }
     function getCardRejectionReason(rawTitle, isManual = true) {
-        const titleStr = (rawTitle ?? "").toString().trim();
-        if (titleStr.length === 0) {
+        const rawStr = (rawTitle ?? "").toString().trim();
+        if (rawStr.length === 0) {
             return "Title is empty";
         }
-        if (titleStr.length < (isManual ? 2 : 3)) {
-            return `"${titleStr}" is too short (minimum ${isManual ? 2 : 3} characters)`;
+        const effectiveManual = isManual && (AC?.config?.manualBypassTitleFilters !== false);
+        const commentSpec = effectiveManual
+            ? splitTitleComment(rawStr)
+            : { baseTitle: rawStr };
+        if (effectiveManual && commentSpec.baseTitle === "") {
+            return "Title is empty or comment-only";
+        }
+        const keySpec = effectiveManual
+            ? extractKeyFocusSpec(commentSpec.baseTitle)
+            : { cleanTitle: commentSpec.baseTitle };
+        const titleStr = (keySpec.cleanTitle || "").trim();
+        if (!titleStr) {
+            return "Title is empty";
+        }
+        if (effectiveManual && !/[\p{L}\p{N}]/u.test(titleStr)) {
+            return `"${titleStr}" contains no valid letters or digits`;
+        }
+        if (!effectiveManual && titleStr.length < 3) {
+            return `"${titleStr}" is too short (minimum 3 characters)`;
         }
 
         const lowerCandidate = titleStr.toLowerCase();
@@ -9161,7 +9269,7 @@ description: {1 concise sentence narrative summary}
             if (lowerCTitle === lowerCandidate || lowerCTitle === cleanCandidate) {
                 return `Story Card "${cTitle}" already exists`;
             }
-            if (checkPlurals(lowerCandidate, t => t === lowerCTitle, isManual)) {
+            if (checkPlurals(lowerCandidate, t => t === lowerCTitle, effectiveManual)) {
                 return `Matches existing Story Card "${cTitle}"`;
             }
         }
@@ -9176,7 +9284,7 @@ description: {1 concise sentence narrative summary}
             if (match && match[1]) {
                 const embeddedTitle = match[1].trim();
                 const lowerEmbedded = embeddedTitle.toLowerCase();
-                if (lowerEmbedded === lowerCandidate || checkPlurals(lowerCandidate, t => t === lowerEmbedded, isManual)) {
+                if (lowerEmbedded === lowerCandidate || checkPlurals(lowerCandidate, t => t === lowerEmbedded, effectiveManual)) {
                     return `Already exists in Story Card "${c.title || embeddedTitle}"`;
                 }
             }
@@ -9192,7 +9300,7 @@ description: {1 concise sentence narrative summary}
                 if (cleanKey === lowerCandidate || cleanKey === cleanCandidate) {
                     return `"${titleStr}" is already used as a trigger key in Story Card "${c.title || "Untitled"}"`;
                 }
-                if (checkPlurals(lowerCandidate, t => t === cleanKey, isManual)) {
+                if (checkPlurals(lowerCandidate, t => t === cleanKey, effectiveManual)) {
                     return `"${titleStr}" matches trigger key "${key}" in Story Card "${c.title || "Untitled"}"`;
                 }
             }
@@ -9200,7 +9308,7 @@ description: {1 concise sentence narrative summary}
 
         // 3d. Fallback for used set
         if (used && used.size > 0) {
-            if (used.has(lowerCandidate) || checkPlurals(lowerCandidate, t => used.has(t), isManual)) {
+            if (used.has(lowerCandidate) || checkPlurals(lowerCandidate, t => used.has(t), effectiveManual)) {
                 return `"${titleStr}" is already claimed by an existing Story Card`;
             }
         }
@@ -9216,7 +9324,7 @@ description: {1 concise sentence narrative summary}
         }
 
         // 6. Formatting / word boundary check
-        const formatted = formatTitle(titleStr, isManual);
+        const formatted = effectiveManual ? normalizeManualTitle(titleStr) : formatTitle(titleStr, false);
         if (!formatted || !formatted.newTitle) {
             return `"${titleStr}" contains no valid entity characters or words`;
         }

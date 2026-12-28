@@ -316,12 +316,12 @@ function bootEC(storyCards = [], opts = {}) {
     // Verify [Sealed] cards are ignored by /ec collision checks while normalCard is NOT ignored
     sandbox.text = '/ec "sealed_lore" -p';
     const sealedOut = sandbox.AutoCards("input", '/ec "sealed_lore" -p');
-    assert(/\/EC \{Sealed Lore\} \[-person\] -> Success!/i.test(sealedOut || ""),
+    assert(/\/EC \{Sealed[ _]Lore\} \[-person\] -> Success!/i.test(sealedOut || ""),
         `[Sealed] entry card must be protected by isProtectedInteropCard (got: ${sealedOut})`);
 
     sandbox.text = '/ec "sealed_desc" -p';
     const sealedDescOut = sandbox.AutoCards("input", '/ec "sealed_desc" -p');
-    assert(/\/EC \{Sealed Desc\} \[-person\] -> Success!/i.test(sealedDescOut || ""),
+    assert(/\/EC \{Sealed[ _]Desc\} \[-person\] -> Success!/i.test(sealedDescOut || ""),
         `[Sealed] description card must be protected by isProtectedInteropCard (got: ${sealedDescOut})`);
 
     sandbox.text = '/ec "normal_key" -p';

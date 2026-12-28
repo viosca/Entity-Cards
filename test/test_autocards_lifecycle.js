@@ -333,10 +333,16 @@ const clean = (s) => (typeof s === "string" ? s.replace(/\u200D\u200B\u200C\u200
     sandbox.state.AutoCards.generation.workpiece = {};
     sandbox.state.AutoCards.generation.pending = [];
 
-    // 11a. Rejection when title is too short
-    const shortOut = sandbox.AutoCards("input", "/ec a -p");
-    assert(shortOut.includes('"a" is too short (minimum 2 characters)'), "Expected 'too short' diagnostic message");
-    console.log("   ✔ Specific diagnostic: Title too short accurately identified");
+    // 11a. Rejection when title is bare punctuation or comment-only (1-char alphanumeric like Q is allowed)
+    const barePunctOut = sandbox.AutoCards("input", '/ec "..." -p');
+    assert(barePunctOut.includes('contains no valid letters or digits'), `Expected bare punctuation diagnostic, got: ${barePunctOut}`);
+    const commentOnlyOut = sandbox.AutoCards("input", '/ec "# Notes" -p');
+    assert(commentOnlyOut.includes('Title is empty or comment-only'), `Expected comment-only diagnostic, got: ${commentOnlyOut}`);
+    const singleCharOut = sandbox.AutoCards("input", "/ec Q -p");
+    assert(!singleCharOut.includes("cannot be generated"), `Expected 1-char manual title Q to succeed, got: ${singleCharOut}`);
+    sandbox.state.AutoCards.generation.pending = [];
+    sandbox.state.AutoCards.generation.workpiece = {};
+    console.log("   ✔ Specific diagnostic: Bare punctuation & comment-only rejected; 1-char manual title Q allowed");
 
     // 11b. Rejection when actively generating in workpiece
     sandbox.state.AutoCards.generation.workpiece = { title: "Elrond", steps: [] };
