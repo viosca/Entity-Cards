@@ -1229,7 +1229,33 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     assert(sandbox.state.AutoCards.database.peCache.hash !== oldHash, "Expected peCache.hash to update when PE changes");
     assert(scanPe2.includes("Silas"), `Expected newly added Silas in PE scan, got: ${scanPe2}`);
 
-    console.log("   ✔ Test 21 passed: PE FNV-1a cache, auto-skip, & /ec -s --pe verified");
+    // 5. /ec --skip-pe off/on & Configure Auto-Cards card setting toggle skipPlotEssentialsEntities
+    sandbox.info.actionCount = 6;
+    const peOffOut = callHook("input", "/ec --skip-pe off") + "\n" + callHook("output", "");
+    assert(peOffOut.includes("Skip Plot Essentials entities set to: off"), `Expected --skip-pe off confirmation, got: ${peOffOut}`);
+    assert.strictEqual(sandbox.state.AutoCards.config.skipPlotEssentialsEntities, false);
+    const cfgAfterOff = sandbox.storyCards.find(c => c.type === "SysConfig" && c.title.startsWith("Auto-Cards"));
+    assert(cfgAfterOff && cfgAfterOff.entry.includes("> Skip Plot Essentials entities: false"), "Expected Configure Auto-Cards synced to false");
+
+    // Editing Configure Auto-Cards directly flips it back on
+    cfgAfterOff.entry = cfgAfterOff.entry.replace(
+        "> Skip Plot Essentials entities: false",
+        "> Skip Plot Essentials entities: true"
+    );
+    sandbox.info.actionCount = 7;
+    callHook("context", "Story continues.", false);
+    callHook("output", "");
+    assert.strictEqual(sandbox.state.AutoCards.config.skipPlotEssentialsEntities, true, "Expected Configure Auto-Cards edit to set skipPlotEssentialsEntities=true");
+
+    sandbox.info.actionCount = 8;
+    const peToggleOut = callHook("input", "/ec --skip-pe") + "\n" + callHook("output", "");
+    assert(peToggleOut.includes("Skip Plot Essentials entities set to: off"), `Expected bare --skip-pe to toggle off, got: ${peToggleOut}`);
+    sandbox.info.actionCount = 9;
+    const peOnOut = callHook("input", "/ec --skip-pe on") + "\n" + callHook("output", "");
+    assert(peOnOut.includes("Skip Plot Essentials entities set to: on"), `Expected --skip-pe on confirmation, got: ${peOnOut}`);
+    assert.strictEqual(sandbox.state.AutoCards.config.skipPlotEssentialsEntities, true);
+
+    console.log("   ✔ Test 21 passed: PE FNV-1a cache, auto-skip, /ec -s --pe, & --skip-pe [on|off] verified");
 }
 
 // =========================================================================

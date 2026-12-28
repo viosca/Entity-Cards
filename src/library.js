@@ -8,8 +8,8 @@
 //
 //                        Entity Cards (Ver.3_2_0)
 //
-//   Build Generation: 2026-12-28 19:12:21 UTC
-//   Git Commit:       7b1e7af
+//   Build Generation: 2026-12-28 19:23:02 UTC
+//   Git Commit:       c53982f
 //   Submodules:       AID-Getopt: 14635c6
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2026-12-28 19:12:21 UTC
+- Build Generation: 2026-12-28 19:23:02 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -39,8 +39,8 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 */
 
 var EC_BUILD_VERSION = "3.2.0";
-var EC_BUILD_TIMESTAMP = "2026-12-28 19:12:21 UTC";
-var EC_BUILD_GIT_HASH = "7b1e7af";
+var EC_BUILD_TIMESTAMP = "2026-12-28 19:23:02 UTC";
+var EC_BUILD_GIT_HASH = "c53982f";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -3783,6 +3783,7 @@ description: {1 concise sentence narrative summary}
         keys:    { short: "k", aliases: ["triggers"], type: "string", optionalArg: true },
         length:  { short: "L", aliases: ["limit", "entry-limit"], type: "string" },
         pe:      { type: "boolean" },
+        skipPe:  { aliases: ["skip-pe"], type: "string", optionalArg: true },
 
         // Entity Types
         person:       { short: "p", aliases: ["char", "character", "npc", "who"], type: "typeFlag", entityType: "Person" },
@@ -5624,6 +5625,11 @@ description: {1 concise sentence narrative summary}
                     } else {
                         notify("Common entities and real-world places may now be automatically detected during gameplay");
                     }
+                }
+                if (parseConfig("skipplotessentialsentities", "boolean", "skipPlotEssentialsEntities")) {
+                    peNamesSet = null;
+                    memoized.clear();
+                    notify("Skip Plot Essentials entities: \"" + cfg + "\"");
                 }
                 if (parseConfig("filterpossessiveplacesfromautodetection", "boolean", "filterPossessivePlaces")) {
                     notify("Possessive place/establishment filtering: \"" + cfg + "\"");
@@ -9730,6 +9736,7 @@ description: {1 concise sentence narrative summary}
             "> Manual commands bypass title filters: " + AC.config.manualBypassTitleFilters,
             "> Filter common entities from auto-detection: " + AC.config.filterCommonEntities,
             "> Filter possessive places from auto-detection: " + AC.config.filterPossessivePlaces,
+            "> Skip Plot Essentials entities: " + AC.config.skipPlotEssentialsEntities,
             "> Rewind auto-cards on time loop: " + AC.config.rewindOnTimeLoop,
             "> Piggyback card generation on story turns: " + AC.config.piggybackMode,
             "> Containerize foreign lore in context: " + AC.config.containerizeForeignContext,
@@ -10371,7 +10378,7 @@ description: {1 concise sentence narrative summary}
                 logEvent(`/${cmdPrefix}`);
             } else {
                 const cli = parseCommandLine(requestTitle);
-                if (cli.flags.version || cli.flags.help || cli.flags.info || cli.flags.abort || cli.flags.scan || cli.flags.manual || cli.flags.auto || cli.flags.piggyback !== undefined || cli.flags.trigger !== undefined || cli.flags.playerCards !== undefined || cli.flags.mode !== undefined || cli.flags.preset !== undefined || cli.flags.header !== undefined || cli.flags.redoAll || cli.flags.convertAll || (cli.flags.convert && cli.flags.all) || cli.flags.keys || (!cli.title && (cli.flags.entityType || cli.flags.redo || cli.flags.convert))) {
+                if (cli.flags.version || cli.flags.help || cli.flags.info || cli.flags.abort || cli.flags.scan || cli.flags.manual || cli.flags.auto || cli.flags.piggyback !== undefined || cli.flags.skipPe !== undefined || cli.flags.trigger !== undefined || cli.flags.playerCards !== undefined || cli.flags.mode !== undefined || cli.flags.preset !== undefined || cli.flags.header !== undefined || cli.flags.redoAll || cli.flags.convertAll || (cli.flags.convert && cli.flags.all) || cli.flags.keys || (!cli.title && (cli.flags.entityType || cli.flags.redo || cli.flags.convert))) {
                     isGetoptCommand = true;
                 } else if (!cli.flags.next) {
                     isCardGenCommand = true;
@@ -10572,6 +10579,22 @@ description: {1 concise sentence narrative summary}
                     }
                     result += `/${cmdPrefix} piggyback -> Piggyback mode set to: ${AC.config.piggybackMode ? "on" : "off"}\n\n`;
                     logEvent(`/${cmdPrefix} piggyback: ${AC.config.piggybackMode ? "on" : "off"}`);
+                } else if (cli.flags.skipPe !== undefined) {
+                    const rawPe = (cli.flags.skipPe === true) ? "" : String(cli.flags.skipPe || "").trim().toLowerCase();
+                    if (rawPe === "" || rawPe === "true" || rawPe === "on") {
+                        AC.config.skipPlotEssentialsEntities = rawPe === "" ? !(AC.config.skipPlotEssentialsEntities !== false) : true;
+                    } else if (rawPe === "false" || rawPe === "off") {
+                        AC.config.skipPlotEssentialsEntities = false;
+                    }
+                    peNamesSet = null;
+                    memoized.clear();
+                    const masterTemplate = getConfigureCardTemplate();
+                    const cfgCard = Internal.getCard(c => c && matchesSysCard(c, masterTemplate));
+                    if (cfgCard) {
+                        cfgCard.entry = getConfigureCardEntry();
+                    }
+                    result += `/${cmdPrefix} skip-pe -> Skip Plot Essentials entities set to: ${AC.config.skipPlotEssentialsEntities ? "on" : "off"}\n\n`;
+                    logEvent(`/${cmdPrefix} skip-pe: ${AC.config.skipPlotEssentialsEntities ? "on" : "off"}`);
                 } else if (cli.flags.manual || cli.flags.auto || cli.flags.trigger !== undefined) {
                     const reqTrig = cli.flags.manual
                         ? "manual"
