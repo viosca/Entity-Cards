@@ -473,6 +473,8 @@ function AutoCards(inHook, inText, inStop) {
     // Title comment markers (string, "rx:<pattern>", RegExp, or array; null/empty disables)
     let DEFAULT_TITLE_COMMENT_MARKER = ["rx::\\s+", "rx:#\\s+"]
     // (["rx::\\s+", "#"] by default; "rx:" prefix survives JSON state serialization)
+    const MAX_BACKEND_KEYS_LEN = 1000;
+    const UI_KEYS_OVERFLOW_THRESHOLD = 100;
 
     // Skip auto-generating Story Cards for entities already defined via structured Plot Essentials headings?
     let DEFAULT_SKIP_PE_ENTITIES = true
@@ -5727,6 +5729,12 @@ description: {1 concise sentence narrative summary}
                     })()
                 );
 
+            const rawDesc = limitString(
+                effectiveFocusWords.length > 0
+                    ? upsertKeyTag(baseDescription, effectiveFocusWords)
+                    : baseDescription,
+                10000
+            );
             AC.generation.pending.push(O.s({
                 title: cardTitle,
                 type: limitString((request.type || AC.config.defaultCardType).toString().trim(), 100),
@@ -5734,12 +5742,9 @@ description: {1 concise sentence narrative summary}
                 keys: generatedKeys,
                 //entry: limitString("{title: " + title + "}" + cleanSpaces((function() {
                 entry: entryStr,
-                description: limitString(
-                    effectiveFocusWords.length > 0
-                        ? upsertKeyTag(baseDescription, effectiveFocusWords)
-                        : baseDescription,
-                    10000
-                ),
+                description: generatedKeys.length > UI_KEYS_OVERFLOW_THRESHOLD
+                    ? limitString(upsertTriggersTag(rawDesc, generatedKeys), 10000)
+                    : rawDesc,
                 prompt: (function() {
                     let prompt = insertTitle((
                         (request.entryPrompt ?? "").toString().trim() || AC.config.generationPrompt.trim()
@@ -6641,7 +6646,7 @@ description: {1 concise sentence narrative summary}
     function prose(...args) {
         return args.join("\n");
     }
-    function buildKeys(keys, key) {
+    function buildKeys(keys, key, maxLen = MAX_BACKEND_KEYS_LEN) {
         key = key.trim().replace(/\s+/g, " ");
         const keyset = [];
         if (key === "") {
@@ -6669,7 +6674,7 @@ description: {1 concise sentence narrative summary}
         }
         keys = keyset[0] || key;
         let i = 1;
-        while ((i < keyset.length) && ((keys.length + 1 + keyset[i].length) < 101)) {
+        while ((i < keyset.length) && ((keys.length + 1 + keyset[i].length) <= maxLen)) {
             keys += "," + keyset[i];
             i++;
         }
@@ -6783,6 +6788,38 @@ description: {1 concise sentence narrative summary}
             focusWords
         };
     }
+    function extractTriggersTag(description) {
+        const m = String(description || "").match(/\{triggers\s*:\s*([^}]+)\}/i);
+        return m ? m[1].trim() : "";
+    }
+    function upsertTriggersTag(description, fullKeys) {
+        const keysStr = String(fullKeys || "").trim();
+        let desc = String(description || "");
+        if (keysStr.length <= UI_KEYS_OVERFLOW_THRESHOLD) {
+            return desc
+                .replace(/\{triggers\s*:\s*[^}]+\}\s*/gi, "")
+                .replace(/\n{3,}/g, "\n\n")
+                .trim();
+        }
+        const tag = `{triggers: ${keysStr}}`;
+        if (/\{triggers\s*:\s*[^}]+\}/i.test(desc)) {
+            return desc.replace(/\{triggers\s*:\s*[^}]+\}/i, () => tag);
+        }
+        const memMarker = "Auto-Cards will contextualize these memories:";
+        const memIdx = desc.indexOf(memMarker);
+        if (memIdx !== -1) {
+            const before = desc.slice(0, memIdx).trimEnd();
+            const after = desc.slice(memIdx);
+            return (before ? `${before}\n\n${tag}\n\n` : `${tag}\n\n`) + after;
+        }
+        const ulMatch = desc.match(/\{updates?\s*:[\s\S]*?\}/i);
+        if (ulMatch && typeof ulMatch.index === "number") {
+            const before = desc.slice(0, ulMatch.index).trimEnd();
+            const after = desc.slice(ulMatch.index);
+            return (before ? `${before}\n\n${tag}\n\n` : `${tag}\n\n`) + after;
+        }
+        return desc ? `${tag}\n\n${desc}` : tag;
+    }
     function extractKeyTag(description) {
         const m = String(description || "").match(/\{keys?\s*:\s*([^}]+)\}/i);
         if (!m) return [];
@@ -6818,7 +6855,7 @@ description: {1 concise sentence narrative summary}
         }
         return words[0];
     }
-    function buildEntityKeys(keysStart, fullTitle, isPerson, focusWords) {
+    function buildEntityKeys(keysStart, fullTitle, isPerson, focusWords, maxLen = MAX_BACKEND_KEYS_LEN) {
         const cleanFull = String(fullTitle || "").trim().replace(/\s+/g, " ");
         if (!cleanFull) return String(keysStart || "");
         const words = cleanFull.split(" ").filter(Boolean);
@@ -6839,7 +6876,7 @@ description: {1 concise sentence narrative summary}
             }
             let packed = out[0] || "";
             for (let i = 1; i < out.length; i++) {
-                if ((packed.length + 1 + out[i].length) < 101) packed += "," + out[i];
+                if ((packed.length + 1 + out[i].length) <= maxLen) packed += "," + out[i];
             }
             return packed;
         }
@@ -6866,7 +6903,7 @@ description: {1 concise sentence narrative summary}
         }
         let packed = seed[0];
         for (let i = 1; i < seed.length; i++) {
-            if ((packed.length + 1 + seed[i].length) < 101) {
+            if ((packed.length + 1 + seed[i].length) <= maxLen) {
                 packed += "," + seed[i];
             }
         }
@@ -7318,7 +7355,16 @@ description: {1 concise sentence narrative summary}
             card.title = templateCard.title;
             card.keys = finalKeys;
             card.entry = templateCard.entry;
-            card.description = templateCard.description;
+            let finalDesc = String(templateCard.description || "");
+            if (
+                templateCard.type !== SYS_CONFIG_TYPE
+                && templateCard.type !== SYS_TASK_TYPE
+                && !/^Orig:\s*/i.test(String(templateCard.title || "").trim())
+                && /(?:Auto-Cards will contextualize these memories:|\{updates?\s*:)/i.test(finalDesc)
+            ) {
+                finalDesc = limitString(upsertTriggersTag(finalDesc, finalKeys), 10000);
+            }
+            card.description = finalDesc;
             if (templateCard.type !== SYS_CONFIG_TYPE && templateCard.type !== SYS_TASK_TYPE && AC && AC.database && AC.database.titles) {
                 const curLoop = readCurrentLoopNumber();
                 if (curLoop > 0) {
@@ -8017,14 +8063,28 @@ description: {1 concise sentence narrative summary}
                                     || isPersonType(matchingCard.type)
                                     || /\{\s*type\s*:\s*person\s*\}/i.test(unwrappedEntry)
                                     || /\btype\s*:\s*person\b/i.test(unwrappedEntry);
-                                const effectiveFocus = keySpec.focusWords.length > 0
-                                    ? keySpec.focusWords
-                                    : extractKeyTag(matchingCard.description);
-                                const keyBaseTitle = splitTitleComment(matchingCard.title).baseTitle || matchingCard.title;
-                                const newKeys = buildEntityKeys("", keyBaseTitle, isPerson, effectiveFocus);
-                                matchingCard.keys = newKeys;
-                                if (keySpec.focusWords.length > 0) {
-                                    matchingCard.description = upsertKeyTag(matchingCard.description || "", keySpec.focusWords);
+                                const savedTriggers = extractTriggersTag(matchingCard.description);
+                                const currentKeys = String(matchingCard.keys || "").trim();
+                                let newKeys = "";
+                                if (
+                                    keySpec.focusWords.length === 0
+                                    && savedTriggers
+                                    && currentKeys.length <= UI_KEYS_OVERFLOW_THRESHOLD
+                                    && savedTriggers.length > currentKeys.length
+                                ) {
+                                    newKeys = savedTriggers;
+                                    matchingCard.keys = newKeys;
+                                } else {
+                                    const effectiveFocus = keySpec.focusWords.length > 0
+                                        ? keySpec.focusWords
+                                        : extractKeyTag(matchingCard.description);
+                                    const keyBaseTitle = splitTitleComment(matchingCard.title).baseTitle || matchingCard.title;
+                                    newKeys = buildEntityKeys("", keyBaseTitle, isPerson, effectiveFocus);
+                                    matchingCard.keys = newKeys;
+                                    if (keySpec.focusWords.length > 0) {
+                                        matchingCard.description = upsertKeyTag(matchingCard.description || "", keySpec.focusWords);
+                                    }
+                                    matchingCard.description = limitString(upsertTriggersTag(matchingCard.description || "", newKeys), 10000);
                                 }
                                 result += `/${cmdPrefix} keys {${matchingCard.title}} -> ${newKeys}\n\n`;
                                 logEvent(`/${cmdPrefix} keys {${matchingCard.title}}`);

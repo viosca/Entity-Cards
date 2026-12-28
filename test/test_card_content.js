@@ -865,7 +865,8 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     assert(marcusPending && marcusPending.title === "Marcus Vale", "Expected Marcus Vale pending");
     assert(marcusPending.keys.startsWith("Marcus Vale,Marcus "),
         `Expected full name first then expanded Marcus, got: ${marcusPending.keys}`);
-    assert(marcusPending.keys.length <= 100, `Expected keys <= 100 chars, got ${marcusPending.keys.length}`);
+    assert(marcusPending.keys.length > 100 && marcusPending.keys.length <= 1000, `Expected extended keys 101..1000 chars, got ${marcusPending.keys.length}`);
+    assert(marcusPending.description.includes(`{triggers: ${marcusPending.keys}}`), "Expected {triggers: ...} overflow backup in description");
 
     // 2. Non-Person multi-word card: must NOT expand first word
     sandbox.info.actionCount = 3;
@@ -885,7 +886,8 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
         `Expected {key: John} tag in description, got: ${johnPending.description}`);
     assert(johnPending.keys.startsWith("Dr. John Alexander Bartholomew, John "),
         `Expected full title then John expansions, got: ${johnPending.keys}`);
-    assert(johnPending.keys.length <= 100, `Expected keys <= 100 chars, got ${johnPending.keys.length}`);
+    assert(johnPending.keys.length > 100 && johnPending.keys.length <= 1000, `Expected extended keys 101..1000 chars, got ${johnPending.keys.length}`);
+    assert(johnPending.description.includes(`{triggers: ${johnPending.keys}}`), "Expected {triggers: ...} overflow backup in description");
 
     // 4. Inline (*Nickname) stripped from title, expands Nickname
     sandbox.info.actionCount = 5;
@@ -925,7 +927,27 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     const badLenOut = callHook("input", '/ec "Silas Rourke" -p -L 50') + "\n" + callHook("output", "");
     assert(badLenOut.includes("Invalid --length"), `Expected invalid --length error, got: ${badLenOut}`);
 
-    console.log("   ✔ Test 18 passed: Multi-name Person keys, *focus / (*nickname), -k & -L verified");
+    // 8. {triggers: ...} overflow backup survives getUsedTitles repair & restores via /ec -k after UI 100-char truncation
+    const longKeys = "Lady Aurelia Vance, Aurelia , Aurelia',\"Aurelia , Aurelia., Aurelia?, Aurelia!, Aurelia;,'Aurelia ,(Aurelia , Aurelia), Aurelia:, Aurelia\",[Aurelia , Aurelia]";
+    sandbox.storyCards.push({
+        title: "Lady Aurelia Vance",
+        type: "Person",
+        keys: longKeys.slice(0, 100),
+        entry: "{title: Lady Aurelia Vance}\nentity: Lady Aurelia Vance\ntype: Person\ndescription: A noblewoman.",
+        description: `{triggers: ${longKeys}}\n\nAuto-Cards will contextualize these memories:\n{updates: true, limit: 3200}`
+    });
+    sandbox.info.actionCount = 9;
+    callHook("context", "Lady Aurelia Vance arrived.", false);
+    callHook("output", "");
+    const aureliaAfterRepair = sandbox.storyCards.find(c => c.title === "Lady Aurelia Vance");
+    assert(aureliaAfterRepair && aureliaAfterRepair.description.includes(`{triggers: ${longKeys}}`),
+        `Expected {triggers: ...} preserved in Notes across getUsedTitles repair, got: ${aureliaAfterRepair && aureliaAfterRepair.description}`);
+    sandbox.info.actionCount = 10;
+    const restoreOut = callHook("input", '/ec -k "Lady Aurelia Vance"') + "\n" + callHook("output", "");
+    assert(aureliaAfterRepair.keys === longKeys, `Expected /ec -k to restore full triggers from Notes, got: ${aureliaAfterRepair.keys}`);
+    assert(restoreOut.includes(longKeys), `Expected restored keys reported, got: ${restoreOut}`);
+
+    console.log("   ✔ Test 18 passed: Multi-name Person keys, *focus / (*nickname), {triggers:} overflow backup & restore, -k & -L verified");
 }
 
 // =========================================================================
