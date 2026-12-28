@@ -188,10 +188,10 @@ Dedicated to Named Entity Recognition and prompt customization:
 
 ## Script Manager Setup (Solo or Multi-Slot — No `AID-Getopt` Needed)
 
-* **Solo (Entity Cards only):** Load **Entity Cards (`05_w3s9zrrvt`)** by itself. `aid-getopt` (`v1.2.0`) and `loadCSCP()` are bundled directly inside [`src/library.js`](src/library.js), so zero companion slots are required.
+* **Solo (Entity Cards only):** Load **Entity Cards (`05_w3s9zrrvt`)** by itself. `aid-getopt` (`v1.2.1`) and `loadCSCP()` are bundled directly inside [`src/library.js`](src/library.js), so zero companion slots are required.
 * **Multi-Slot Stack (with Inner Entity or other CSCP scripts):**
-  * **Slot 1:** `AID-Modules` (`jHwEbn7_bYGC`, `v1.2.0`)
-  * **Slots 2 & 3 (either order):** `Entity Cards` (`05_w3s9zrrvt`, `v3.0.0`) + `Inner Entity (Minds)` (`bL_qS9DsI5wI`, `v3.0.0`)
+  * **Slot 1:** `AID-Modules` (`jHwEbn7_bYGC`, `v1.3.1`)
+  * **Slots 2 & 3 (either order):** `Entity Cards` (`05_w3s9zrrvt`, `v3.2.0`) + `Inner Entity (Minds)` (`bL_qS9DsI5wI`, `v3.2.1`)
 * **No `AID-Getopt` slot required:** `AID-Getopt` is now a developer library only and does not need to be added to your adventure or scenario Script Manager.
 
 ---
