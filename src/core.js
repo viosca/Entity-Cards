@@ -473,6 +473,9 @@ function AutoCards(inHook, inText, inStop) {
     // Title comment markers (string, "rx:<pattern>", RegExp, or array; null/empty disables)
     let DEFAULT_TITLE_COMMENT_MARKER = ["rx::\\s+", "rx:#\\s+"]
     // (["rx::\\s+", "#"] by default; "rx:" prefix survives JSON state serialization)
+    // Should Entity-Cards ignore [OOC: ...], (OOC: ...), and OOC: lines during NER title scanning?
+    let DEFAULT_IGNORE_OOC_BLOCKS = true
+    // (true or false)
     const MAX_BACKEND_KEYS_LEN = 1000;
     const UI_KEYS_OVERFLOW_THRESHOLD = 100;
 
@@ -997,6 +1000,7 @@ description: {1 concise sentence narrative summary}
         length:  { short: "L", aliases: ["limit", "entry-limit"], type: "string" },
         pe:      { type: "boolean" },
         skipPe:  { aliases: ["skip-pe"], type: "string", optionalArg: true },
+        ooc:     { type: "string", optionalArg: true },
 
         // Entity Types
         person:       { short: "p", aliases: ["char", "character", "npc", "who"], type: "typeFlag", entityType: "Person" },
@@ -1757,6 +1761,7 @@ description: {1 concise sentence narrative summary}
         }))) {
             // The deserialization was a success; migrate optional PE fields before sealing/freezing
             ac.config.skipPlotEssentialsEntities ??= true;
+            ac.config.ignoreOocBlocks ??= true;
             ac.database.peCache = (ac.database.peCache && typeof ac.database.peCache === "object")
                 ? { hash: ac.database.peCache.hash ?? null, names: Array.isArray(ac.database.peCache.names) ? ac.database.peCache.names : [] }
                 : { hash: null, names: [] };
@@ -2844,6 +2849,9 @@ description: {1 concise sentence narrative summary}
                     memoized.clear();
                     notify("Skip Plot Essentials entities: \"" + cfg + "\"");
                 }
+                if (parseConfig("ignoreoocblocksintitlescan", "boolean", "ignoreOocBlocks")) {
+                    notify("Ignore OOC blocks in title scan: \"" + cfg + "\"");
+                }
                 if (parseConfig("filterpossessiveplacesfromautodetection", "boolean", "filterPossessivePlaces")) {
                     notify("Possessive place/establishment filtering: \"" + cfg + "\"");
                 }
@@ -3148,7 +3156,12 @@ description: {1 concise sentence narrative summary}
                             // Skip utility actions
                             continue;
                         }
-                        const words = (Internal.prettifyEmDashes(action.text)
+                        const scanActionText = (AC.config.ignoreOocBlocks !== false && /\bOOC\b/i.test(action.text))
+                            ? action.text
+                                .replace(/\[\s*OOC\b[^\]]*\]|\(\s*OOC\b[^)]*\)/gi, " ")
+                                .replace(/(?:^|\n)\s*OOC\s*:[^\n]*/gi, " ")
+                            : action.text;
+                        const words = (Internal.prettifyEmDashes(scanActionText)
                             // Inner Self / Inner Entity visual indicator prefix
                             .replace(/\s*[\u200B-\u200D][\s\u200B-\u200D]*/g, " ")
                             // Nuh uh
@@ -6481,6 +6494,8 @@ description: {1 concise sentence narrative summary}
             titleCommentMarker: DEFAULT_TITLE_COMMENT_MARKER,
             // Skip auto-creating Story Cards for entities already defined via structured Plot Essentials headings?
             skipPlotEssentialsEntities: (typeof DEFAULT_SKIP_PE_ENTITIES === "boolean") ? DEFAULT_SKIP_PE_ENTITIES : true,
+            // Ignore OOC blocks during NER title scanning?
+            ignoreOocBlocks: (typeof DEFAULT_IGNORE_OOC_BLOCKS === "boolean") ? DEFAULT_IGNORE_OOC_BLOCKS : true,
             // Filter common entities from background auto-detection?
             filterCommonEntities: check(DEFAULT_FILTER_COMMON_ENTITIES, true),
             // Filter possessive place/establishment phrases from background auto-detection?
@@ -6950,6 +6965,7 @@ description: {1 concise sentence narrative summary}
             "> Filter common entities from auto-detection: " + AC.config.filterCommonEntities,
             "> Filter possessive places from auto-detection: " + AC.config.filterPossessivePlaces,
             "> Skip Plot Essentials entities: " + AC.config.skipPlotEssentialsEntities,
+            "> Ignore OOC blocks in title scan: " + AC.config.ignoreOocBlocks,
             "> Rewind auto-cards on time loop: " + AC.config.rewindOnTimeLoop,
             "> Piggyback card generation on story turns: " + AC.config.piggybackMode,
             "> Containerize foreign lore in context: " + AC.config.containerizeForeignContext,
@@ -7591,7 +7607,7 @@ description: {1 concise sentence narrative summary}
                 logEvent(`/${cmdPrefix}`);
             } else {
                 const cli = parseCommandLine(requestTitle);
-                if (cli.flags.version || cli.flags.help || cli.flags.info || cli.flags.abort || cli.flags.scan || cli.flags.manual || cli.flags.auto || cli.flags.piggyback !== undefined || cli.flags.skipPe !== undefined || cli.flags.trigger !== undefined || cli.flags.playerCards !== undefined || cli.flags.mode !== undefined || cli.flags.preset !== undefined || cli.flags.header !== undefined || cli.flags.redoAll || cli.flags.convertAll || (cli.flags.convert && cli.flags.all) || cli.flags.keys || (!cli.title && (cli.flags.entityType || cli.flags.redo || cli.flags.convert))) {
+                if (cli.flags.version || cli.flags.help || cli.flags.info || cli.flags.abort || cli.flags.scan || cli.flags.manual || cli.flags.auto || cli.flags.piggyback !== undefined || cli.flags.skipPe !== undefined || cli.flags.ooc !== undefined || cli.flags.trigger !== undefined || cli.flags.playerCards !== undefined || cli.flags.mode !== undefined || cli.flags.preset !== undefined || cli.flags.header !== undefined || cli.flags.redoAll || cli.flags.convertAll || (cli.flags.convert && cli.flags.all) || cli.flags.keys || (!cli.title && (cli.flags.entityType || cli.flags.redo || cli.flags.convert))) {
                     isGetoptCommand = true;
                 } else if (!cli.flags.next) {
                     isCardGenCommand = true;
@@ -7808,6 +7824,20 @@ description: {1 concise sentence narrative summary}
                     }
                     result += `/${cmdPrefix} skip-pe -> Skip Plot Essentials entities set to: ${AC.config.skipPlotEssentialsEntities ? "on" : "off"}\n\n`;
                     logEvent(`/${cmdPrefix} skip-pe: ${AC.config.skipPlotEssentialsEntities ? "on" : "off"}`);
+                } else if (cli.flags.ooc !== undefined) {
+                    const rawOoc = (cli.flags.ooc === true) ? "" : String(cli.flags.ooc || "").trim().toLowerCase();
+                    if (rawOoc === "" || rawOoc === "true" || rawOoc === "on") {
+                        AC.config.ignoreOocBlocks = rawOoc === "" ? !(AC.config.ignoreOocBlocks !== false) : true;
+                    } else if (rawOoc === "false" || rawOoc === "off") {
+                        AC.config.ignoreOocBlocks = false;
+                    }
+                    const masterTemplate = getConfigureCardTemplate();
+                    const cfgCard = Internal.getCard(c => c && matchesSysCard(c, masterTemplate));
+                    if (cfgCard) {
+                        cfgCard.entry = getConfigureCardEntry();
+                    }
+                    result += `/${cmdPrefix} ooc -> Ignore OOC blocks in title scan set to: ${AC.config.ignoreOocBlocks ? "on" : "off"}\n\n`;
+                    logEvent(`/${cmdPrefix} ooc: ${AC.config.ignoreOocBlocks ? "on" : "off"}`);
                 } else if (cli.flags.manual || cli.flags.auto || cli.flags.trigger !== undefined) {
                     const reqTrig = cli.flags.manual
                         ? "manual"

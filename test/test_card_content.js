@@ -1326,7 +1326,19 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     assert(origConvOut.includes("Cannot convert protected or system Story Card"),
         `Expected Orig: card conversion blocked, got: ${origConvOut}`);
 
-    console.log("   ✔ Test 22 passed: Permissive titles, (*nick1, nick2, *nick3), *\"Big John\", & Orig: guard verified");
+    // 6. /ec --ooc [on|off] toggles ignoreOocBlocks & syncs Configure Auto-Cards
+    sandbox.info.actionCount = 8;
+    const oocOffOut = callHook("input", "/ec --ooc off") + "\n" + callHook("output", "");
+    assert(oocOffOut.includes("Ignore OOC blocks in title scan set to: off"), `Expected --ooc off confirmation, got: ${oocOffOut}`);
+    assert.strictEqual(sandbox.state.AutoCards.config.ignoreOocBlocks, false);
+    const acCfgOoc = sandbox.storyCards.find(c => c.type === "SysConfig" && c.title.startsWith("Auto-Cards"));
+    assert(acCfgOoc && acCfgOoc.entry.includes("> Ignore OOC blocks in title scan: false"), "Expected Configure Auto-Cards synced to false");
+    sandbox.info.actionCount = 9;
+    const oocOnOut = callHook("input", "/ec --ooc on") + "\n" + callHook("output", "");
+    assert(oocOnOut.includes("Ignore OOC blocks in title scan set to: on"), `Expected --ooc on confirmation, got: ${oocOnOut}`);
+    assert.strictEqual(sandbox.state.AutoCards.config.ignoreOocBlocks, true);
+
+    console.log("   ✔ Test 22 passed: Permissive titles, (*nick1, nick2, *nick3), *\"Big John\", Orig: guard, & --ooc verified");
 }
 
 console.log("\n==================================================================");
