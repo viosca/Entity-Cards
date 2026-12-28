@@ -3156,10 +3156,10 @@ description: {1 concise sentence narrative summary}
                             // Skip utility actions
                             continue;
                         }
-                        const scanActionText = (AC.config.ignoreOocBlocks !== false && /\bOOC\b/i.test(action.text))
+                        const scanActionText = (AC.config.ignoreOocBlocks !== false && /\bOO[BC]\b/i.test(action.text))
                             ? action.text
-                                .replace(/\[\s*OOC\b[^\]]*\]|\(\s*OOC\b[^)]*\)/gi, " ")
-                                .replace(/(?:^|\n)\s*OOC\s*:[^\n]*/gi, " ")
+                                .replace(/\[\s*OO[BC]\b[^\]]*\]|\(\s*OO[BC]\b[^)]*\)/gi, " ")
+                                .replace(/(?:^|\n)\s*OO[BC]\s*:[^\n]*/gi, " ")
                             : action.text;
                         const words = (Internal.prettifyEmDashes(scanActionText)
                             // Inner Self / Inner Entity visual indicator prefix

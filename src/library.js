@@ -8,8 +8,8 @@
 //
 //                        Entity Cards (Ver.3_2_0)
 //
-//   Build Generation: 2026-12-28 20:16:43 UTC
-//   Git Commit:       2dd7f33
+//   Build Generation: 2026-12-28 20:18:44 UTC
+//   Git Commit:       b8211d3
 //   Submodules:       AID-Getopt: 14635c6
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2026-12-28 20:16:43 UTC
+- Build Generation: 2026-12-28 20:18:44 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -39,8 +39,8 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 */
 
 var EC_BUILD_VERSION = "3.2.0";
-var EC_BUILD_TIMESTAMP = "2026-12-28 20:16:43 UTC";
-var EC_BUILD_GIT_HASH = "2dd7f33";
+var EC_BUILD_TIMESTAMP = "2026-12-28 20:18:44 UTC";
+var EC_BUILD_GIT_HASH = "b8211d3";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -5943,10 +5943,10 @@ description: {1 concise sentence narrative summary}
                             // Skip utility actions
                             continue;
                         }
-                        const scanActionText = (AC.config.ignoreOocBlocks !== false && /\bOOC\b/i.test(action.text))
+                        const scanActionText = (AC.config.ignoreOocBlocks !== false && /\bOO[BC]\b/i.test(action.text))
                             ? action.text
-                                .replace(/\[\s*OOC\b[^\]]*\]|\(\s*OOC\b[^)]*\)/gi, " ")
-                                .replace(/(?:^|\n)\s*OOC\s*:[^\n]*/gi, " ")
+                                .replace(/\[\s*OO[BC]\b[^\]]*\]|\(\s*OO[BC]\b[^)]*\)/gi, " ")
+                                .replace(/(?:^|\n)\s*OO[BC]\s*:[^\n]*/gi, " ")
                             : action.text;
                         const words = (Internal.prettifyEmDashes(scanActionText)
                             // Inner Self / Inner Entity visual indicator prefix
