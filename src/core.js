@@ -5574,7 +5574,7 @@ description: {1 concise sentence narrative summary}
 
         static SCContainerUnwrap(content) {
             //log("SCContainerUnwrap in:content: ", content);
-            if (AC.config.SCContainerize) { //
+            if (AC.config.SCContainerOpen) { //
                 const c = Internal.getSCContainer();
                 if (c) return c.unwrap(content);
                 const open = Internal.escapeRegExp(AC.config.SCContainerOpen); //
@@ -6104,7 +6104,10 @@ description: {1 concise sentence narrative summary}
                         auto.add(title.toLowerCase());
                         const titleHeader = "{title: " + title + "}";
                         const cardEntryUnwrapped = Internal.SCContainerUnwrap(card.entry);
-                        if (!repair && !((cardEntryUnwrapped === titleHeader) || cardEntryUnwrapped.startsWith(titleHeader + "\n"))) {
+                        if (!repair && (
+                            !((cardEntryUnwrapped === titleHeader) || cardEntryUnwrapped.startsWith(titleHeader + "\n"))
+                            || (AC.config.SCContainerize && !Internal.SCContainerIsWrapped(card.entry))
+                        )) {
                             repair = true;
                         }
                     }

@@ -65,6 +65,11 @@ async function main() {
             meta.runtimeVersion = text.replace(/^\/EC version ->\s*/i, "").trim();
         });
 
+        await step("/ec -v >-toast (FD redirection)", async () => {
+            const toastAdv = await sendTurn(client, adv.id, adv.shortId, "/ec -v >-toast");
+            assert(/\/EC version ->/i.test(toastAdv.gameState?.message || ""), "Expected /EC version in gameState.message via >-toast");
+        });
+
         await step("/ec -h", async () => {
             await sendAndExpect(client, adv, "/ec -h", "/ec");
         });
@@ -135,18 +140,47 @@ async function main() {
                 `Expected {key: Randy} in description, got: ${randyCard.description}`);
         });
 
+        await step('/ec "Marcus (*Marc) Vale" -p + --keys "Marcus Vale" (live (*nick) & --keys)', async () => {
+            await sendTurn(client, adv.id, adv.shortId, '/ec "Marcus (*Marc) Vale" -p');
+            await driveContinues(client, adv.id, adv.shortId, 6);
+            const marcusCard = await assertCard(client, adv.shortId, /^Marcus Vale$/i);
+            assert((marcusCard.keys || "").includes("Marc"), `Expected 'Marc' in Marcus Vale keys, got: ${marcusCard.keys}`);
+            assert(/^\s*\{\s*Entity\s*:/i.test(marcusCard.value || ""), `Expected Marcus Vale wrapped in { Entity: ... }, got: ${(marcusCard.value || "").slice(0, 60)}`);
+            await sendAndExpect(client, adv, '/ec --keys "Marcus Vale"', /\/EC keys \{Marcus Vale\} -> Marcus Vale,\s*Marc/i);
+        });
+
+        await step('/ec -c "Harbor Pier #3" -N (live --convert + Orig: backup)', async () => {
+            await client.createStoryCard({
+                shortId: adv.shortId,
+                contentType: "adventure",
+                title: "Harbor Pier #3",
+                keys: "pier 3, dock",
+                value: "{An old wooden pier jutting into Larion Bay.}",
+                description: "Smugglers meet here at low tide.",
+                type: "location"
+            });
+            await sendTurn(client, adv.id, adv.shortId, '/ec -c "Harbor Pier #3" -N');
+            await driveContinues(client, adv.id, adv.shortId, 6);
+            const pierCard = await assertCard(client, adv.shortId, /^Harbor Pier #3$/i);
+            assert(/^\s*\{\s*Entity\s*:/i.test(pierCard.value || ""), `Expected converted Harbor Pier #3 wrapped in { Entity: ... }, got: ${(pierCard.value || "").slice(0, 60)}`);
+            const origPier = await assertCard(client, adv.shortId, /^Orig:\s*Harbor Pier #3$/i);
+            assert((origPier.description || "").includes("{triggers: pier 3, dock}"), `Expected {triggers: ...} in Orig: Notes, got: ${origPier.description}`);
+        });
+
         await step("/ec -m classic -> /ec -m entity", async () => {
             await sendAndExpect(client, adv, "/ec -m classic", /classic/i);
             await sendAndExpect(client, adv, "/ec -m entity", /entity/i);
         });
 
-        await step("FD redirection (/ec -v >-toast & /ec -s >llm)", async () => {
-            const toastAdv = await sendTurn(client, adv.id, adv.shortId, "/ec -v >-toast");
-            assert(/\/EC version ->/i.test(toastAdv.gameState?.message || ""), "Expected /EC version in gameState.message via >-toast");
+        await step("FD redirection (/ec -s >llm) + container re-wrap check", async () => {
             const llmAdv = await sendTurn(client, adv.id, adv.shortId, "/ec -s >llm");
             const last = (llmAdv.actionWindow || []).slice(-1)[0];
             assert(last && last.type === "continue" && last.text.trim().length > 0 && !/\/EC scan ->/i.test(last.text),
                 "Expected clean AI prose continuation on /ec -s >llm");
+            const johnCard = await assertCard(client, adv.shortId, /^Dr\. John Alexander Bartholomew$/i);
+            assert(/^\s*\{\s*Entity\s*:\s*\{title:/i.test(johnCard.value || ""), `Expected single { Entity: {title:... wrapper after -m entity, got: ${(johnCard.value || "").slice(0, 60)}`);
+            const randyCard = await assertCard(client, adv.shortId, /^Robert Randall Viosca$/i);
+            assert(/^\s*\{\s*Entity\s*:\s*\{title:/i.test(randyCard.value || ""), `Expected single { Entity: {title:... wrapper after -m entity, got: ${(randyCard.value || "").slice(0, 60)}`);
         });
 
         console.log("\n  ✔ Entity-Cards pre-publish regression PASSED!");

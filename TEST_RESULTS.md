@@ -1,11 +1,11 @@
 # Entity-Cards (EC) — Test Results
 
 - **Status:** PASS
-- **Timestamp:** `2026-12-28T02:55:58.698Z` (started `2026-12-28T02:51:52.650Z`)
-- **Version:** `v3.2.0` | **Branch:** `feat/pe-support` | **Git:** `1652401`
-- **Build:** 2026-12-28 02:49:29 UTC
-- **Runtime:** Entity Cards Ver.3.2.0 (git: 1652401, built: 2026-12-28 02:49:29 UTC) | Parser: AID-Getopt v1.2.1 (bc7b348) [2026-12-15 17:40:46 UTC]
-- **Draft Testbed:** Scenario `j-Ag9vw1pc-0` / Adventure `Ul8aKMXAgzf4`
+- **Timestamp:** `2026-12-28T09:05:35.368Z` (started `2026-12-28T09:01:32.666Z`)
+- **Version:** `v3.2.0` | **Branch:** `main` | **Git:** `0695c5d`
+- **Build:** 2026-12-28 09:01:25 UTC
+- **Runtime:** Entity Cards Ver.3.2.0 (git: 0695c5d, built: 2026-12-28 09:01:25 UTC) | Parser: AID-Getopt v1.2.1 (bc7b348) [2026-12-15 17:40:46 UTC]
+- **Draft Testbed:** Scenario `j-Ag9vw1pc-0` / Adventure `YXjLwnyxd20h`
 
 ## Unit Suites
 - test_aid_getopt.js
@@ -18,6 +18,7 @@
 
 ## Live Regression Checks
 - ✔ /ec -v
+- ✔ /ec -v >-toast (FD redirection)
 - ✔ /ec -h
 - ✔ /ec -i (Do-mode -you alias)
 - ✔ /ec -s (scan rich opening prompt)
@@ -27,5 +28,7 @@
 - ✔ /ec -r "Elena" (redoCard)
 - ✔ /ec "Dr. *John Alexander Bartholomew" -p -L 1200 + /ec -k
 - ✔ /ec "Robert Randall (*Randy) Viosca" -p (inline nickname)
+- ✔ /ec "Marcus (*Marc) Vale" -p + --keys "Marcus Vale" (live (*nick) & --keys)
+- ✔ /ec -c "Harbor Pier #3" -N (live --convert + Orig: backup)
 - ✔ /ec -m classic -> /ec -m entity
-- ✔ FD redirection (/ec -v >-toast & /ec -s >llm)
+- ✔ FD redirection (/ec -s >llm) + container re-wrap check

@@ -8,8 +8,8 @@
 //
 //                        Entity Cards (Ver.3_2_0)
 //
-//   Build Generation: 2026-12-28 08:02:21 UTC
-//   Git Commit:       47dbc1a
+//   Build Generation: 2026-12-28 09:01:25 UTC
+//   Git Commit:       0695c5d
 //   Submodules:       AID-Getopt: 14635c6
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2026-12-28 08:02:21 UTC
+- Build Generation: 2026-12-28 09:01:25 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -39,8 +39,8 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 */
 
 var EC_BUILD_VERSION = "3.2.0";
-var EC_BUILD_TIMESTAMP = "2026-12-28 08:02:21 UTC";
-var EC_BUILD_GIT_HASH = "47dbc1a";
+var EC_BUILD_TIMESTAMP = "2026-12-28 09:01:25 UTC";
+var EC_BUILD_GIT_HASH = "0695c5d";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -1713,7 +1713,7 @@ var AID_STDIO_TIMESTAMP = "2026-12-27 10:34:59 UTC";
     "use strict";
 
     function escapeRegExp(str) {
-        return String(str || "").replace(/[.*+?^${}()|[\]\\]/g, "\\function AutoCards(inHook, inText, inStop) {");
+        return String(str || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     }
 
     function normalizeStyle(style) {
@@ -8361,7 +8361,7 @@ description: {1 concise sentence narrative summary}
 
         static SCContainerUnwrap(content) {
             //log("SCContainerUnwrap in:content: ", content);
-            if (AC.config.SCContainerize) { //
+            if (AC.config.SCContainerOpen) { //
                 const c = Internal.getSCContainer();
                 if (c) return c.unwrap(content);
                 const open = Internal.escapeRegExp(AC.config.SCContainerOpen); //
@@ -8891,7 +8891,10 @@ description: {1 concise sentence narrative summary}
                         auto.add(title.toLowerCase());
                         const titleHeader = "{title: " + title + "}";
                         const cardEntryUnwrapped = Internal.SCContainerUnwrap(card.entry);
-                        if (!repair && !((cardEntryUnwrapped === titleHeader) || cardEntryUnwrapped.startsWith(titleHeader + "\n"))) {
+                        if (!repair && (
+                            !((cardEntryUnwrapped === titleHeader) || cardEntryUnwrapped.startsWith(titleHeader + "\n"))
+                            || (AC.config.SCContainerize && !Internal.SCContainerIsWrapped(card.entry))
+                        )) {
                             repair = true;
                         }
                     }

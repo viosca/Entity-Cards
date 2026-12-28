@@ -165,7 +165,7 @@ function main() {
     }
 
     const adaptersSection = loadAdapters();
-    const finalCode = coreCode.replace(anchor, `${bundledGetopt}\n\n${bundledStdio}\n\n${anchor}`) + (adaptersSection ? `\n${adaptersSection}` : "");
+    const finalCode = coreCode.replace(anchor, () => `${bundledGetopt}\n\n${bundledStdio}\n\n${anchor}`) + (adaptersSection ? `\n${adaptersSection}` : "");
 
     try {
         new vm.Script(finalCode);
