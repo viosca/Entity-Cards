@@ -8,8 +8,8 @@
 //
 //                        Entity Cards (Ver.3_2_0)
 //
-//   Build Generation: 2026-12-28 07:11:20 UTC
-//   Git Commit:       e208368
+//   Build Generation: 2026-12-28 07:57:34 UTC
+//   Git Commit:       513da56
 //   Submodules:       AID-Getopt: 14635c6
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2026-12-28 07:11:20 UTC
+- Build Generation: 2026-12-28 07:57:34 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -39,8 +39,8 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 */
 
 var EC_BUILD_VERSION = "3.2.0";
-var EC_BUILD_TIMESTAMP = "2026-12-28 07:11:20 UTC";
-var EC_BUILD_GIT_HASH = "e208368";
+var EC_BUILD_TIMESTAMP = "2026-12-28 07:57:34 UTC";
+var EC_BUILD_GIT_HASH = "513da56";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -6679,7 +6679,17 @@ description: {1 concise sentence narrative summary}
                     context,
                     storyCards,
                     { style: "brace" },
-                    { isSystemCard: c => !c || c.type === SYS_CONFIG_TYPE || c.type === SYS_TASK_TYPE || isProtectedInteropCard(c) }
+                    {
+                        isSystemCard: c => {
+                            if (!c || typeof c !== "object") return true;
+                            if (c.type === SYS_CONFIG_TYPE || c.type === SYS_TASK_TYPE || c.isPinned === true) return true;
+                            if (/^(?:SysConfig|SysTask|SysData|Test|System|Sys|Config|Debug|Task|Data)$/i.test(String(c.type || "").trim())) return true;
+                            const cTitle = String(c.title || "").trim();
+                            if (/(?:do\s+not\s+edit|\bsettings\b|\bdiagnostics\b|^Configure\s+\S+|^Inner\s+Self\s+Hand-(?:over|out)\b|^(?:Auto-Cards|Bonds|Neme\.sys|Nemesis|Stats|Inner\s+Self|Peer)\s+Task\b|\b(?:Secrets|Deadlines|Time\s+Loop)\s+Bridge\b|\brecord\s+data\b|\[sealed\])/i.test(cTitle)) return true;
+                            if (/\[sealed\]/i.test(String(c.entry || "") + "\n" + String(c.description || ""))) return true;
+                            return false;
+                        }
+                    }
                 );
             }
             CODOMAIN.initialize(context);

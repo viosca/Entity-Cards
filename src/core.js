@@ -3892,7 +3892,17 @@ description: {1 concise sentence narrative summary}
                     context,
                     storyCards,
                     { style: "brace" },
-                    { isSystemCard: c => !c || c.type === SYS_CONFIG_TYPE || c.type === SYS_TASK_TYPE || isProtectedInteropCard(c) }
+                    {
+                        isSystemCard: c => {
+                            if (!c || typeof c !== "object") return true;
+                            if (c.type === SYS_CONFIG_TYPE || c.type === SYS_TASK_TYPE || c.isPinned === true) return true;
+                            if (/^(?:SysConfig|SysTask|SysData|Test|System|Sys|Config|Debug|Task|Data)$/i.test(String(c.type || "").trim())) return true;
+                            const cTitle = String(c.title || "").trim();
+                            if (/(?:do\s+not\s+edit|\bsettings\b|\bdiagnostics\b|^Configure\s+\S+|^Inner\s+Self\s+Hand-(?:over|out)\b|^(?:Auto-Cards|Bonds|Neme\.sys|Nemesis|Stats|Inner\s+Self|Peer)\s+Task\b|\b(?:Secrets|Deadlines|Time\s+Loop)\s+Bridge\b|\brecord\s+data\b|\[sealed\])/i.test(cTitle)) return true;
+                            if (/\[sealed\]/i.test(String(c.entry || "") + "\n" + String(c.description || ""))) return true;
+                            return false;
+                        }
+                    }
                 );
             }
             CODOMAIN.initialize(context);

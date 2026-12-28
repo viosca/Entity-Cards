@@ -1076,6 +1076,83 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     assert(ctxOn.endsWith("Recent Story:\nElena nods."),
         "Recent Story must remain untouched");
 
+    sandbox.storyCards = sandbox.storyCards.filter(c => c.title !== "Elena");
+    sandbox.storyCards.push(
+        {
+            type: "Bonds",
+            title: "Bond: Elena",
+            keys: "elena",
+            entry: "> Name: Elena\n> Tie: Ally\n> Standing: Trusted",
+            description: ""
+        },
+        {
+            type: "Location",
+            title: "The Stone Bridge",
+            keys: "stone bridge",
+            entry: "An ancient stone bridge spanning the river.",
+            description: ""
+        },
+        {
+            type: "Event",
+            title: "The Guild Task",
+            keys: "guild task",
+            entry: "Deliver the sealed ledger before midnight.",
+            description: ""
+        },
+        {
+            type: "class",
+            title: "Bonds Settings",
+            keys: "bonds_settings_do_not_edit",
+            entry: "Bonds v2 configuration settings block.",
+            description: ""
+        },
+        {
+            type: "class",
+            title: "Bonds Task (do not edit)",
+            keys: "bonds_task",
+            entry: "Pending bonds task payload for LLM.",
+            description: ""
+        },
+        {
+            type: "class",
+            title: "Inner Self Hand-over: Bonds",
+            keys: "bonds_handover",
+            entry: "Hand-over coordination state block.",
+            description: ""
+        },
+        {
+            type: "class",
+            title: "Configure Bonds",
+            keys: "cfg_bonds",
+            entry: "Configure Bonds behavior options here.",
+            description: ""
+        }
+    );
+    sandbox.info.actionCount = 3;
+    const [ctxBonds] = callHook("context", [
+        "World Lore:",
+        "> Name: Elena\n> Tie: Ally\n> Standing: Trusted",
+        "An ancient stone bridge spanning the river.",
+        "Deliver the sealed ledger before midnight.",
+        "Bonds v2 configuration settings block.",
+        "Pending bonds task payload for LLM.",
+        "Hand-over coordination state block.",
+        "Configure Bonds behavior options here.",
+        "",
+        "Recent Story:",
+        "Elena crossed the bridge."
+    ].join("\n"), false);
+    assert(ctxBonds.includes("{ Bonds: Bond: Elena\n> Name: Elena\n> Tie: Ally\n> Standing: Trusted\n}"),
+        `Expected 'Bond: Elena' wrapped in context, got:\n${ctxBonds}`);
+    assert(ctxBonds.includes("{ Location: The Stone Bridge\nAn ancient stone bridge spanning the river.\n}"),
+        "Expected 'The Stone Bridge' wrapped in context");
+    assert(ctxBonds.includes("{ Event: The Guild Task\nDeliver the sealed ledger before midnight.\n}"),
+        "Expected 'The Guild Task' wrapped in context");
+    assert(!ctxBonds.includes("{ class: Bonds Settings"), "Bonds Settings must not be wrapped");
+    assert(!ctxBonds.includes("{ class: Bonds Task"), "Bonds Task must not be wrapped");
+    assert(!ctxBonds.includes("{ class: Inner Self Hand-over: Bonds"), "Hand-over card must not be wrapped");
+    assert(!ctxBonds.includes("{ class: Configure Bonds"), "Configure Bonds must not be wrapped");
+
     console.log("   ✔ Test 20 passed: Container class integration & containerizeForeignContext verified");
 }
 
