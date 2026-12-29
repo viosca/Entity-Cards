@@ -14,6 +14,7 @@ const YAPPER_ECOSYSTEM_CARD_RX = /^\s*(?:Mundus|Animus|Domain|Secrets|Deadlines)
 const DEC20_ECOSYSTEM_CARD_RX = /^\s*(?:Mind:\s*.+|Atlas:\s*.+|Territory:\s*.+|Faction:\s*.+|Loop\s+Settings|(?:Secrets|Deadlines|Time\s+Loop)\s+Bridge|Current\s+Territory|Your\s+Realm|Active\s+(?:Secrets|Deadlines)|Inner\s+Self\s+Settings)\s*$/i;
 const SEALED_MARKER_RX = /\[Sealed\]/i;
 const CONFIGURE_IS_RX = /^\s*Configure\s+Inner\s+Self\s*$/i;
+const LOCA_LOLA_CARD_RX = /^\s*(?:Loca-?LoLa|Localized\s+Languages)\b/i;
 const GENERIC_SYS_TITLE_RX = /^\s*(?:Configure\s+.+|.+\s+(?:Settings|Diagnostics|record\s+data)|.+\s+Task(?:\s*[—–-]*\s*\(do not edit\)|\s+—\s+do\s+not\s+edit))\s*$/i;
 const FOREIGN_TASK_TITLE_RX = /\bTask(?:\s*[—–-]*\s*\(do not edit\)|\s+—\s+do\s+not\s+edit)\s*$|^(?:Bonds|Neme\.?sys|Stats|Mundus|Animus)\s+Task\b/i;
 const FOREIGN_TASK_KEYS_RX = /\{[a-z0-9_-]+:task\}|[a-z0-9_-]+-task\b/i;
@@ -82,6 +83,7 @@ if (typeof registerECInteropAdapter === "function") {
                     YAPPER_ECOSYSTEM_CARD_RX,
                     DEC20_ECOSYSTEM_CARD_RX,
                     CONFIGURE_IS_RX,
+                    LOCA_LOLA_CARD_RX,
                     GENERIC_SYS_TITLE_RX
                 ],
                 protectedCardMatchers: [

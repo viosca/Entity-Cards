@@ -130,7 +130,9 @@ function collectECInterop(ctx = {}) {
 }
 
 function isProtectedInteropCard(card, bundle) {
-    if (!card || typeof card !== "object" || typeof card.title !== "string") return false;
+    if (!card || typeof card !== "object") return false;
+    if (/^sysdict$/i.test(String(card.type || "").trim())) return true;
+    if (typeof card.title !== "string") return false;
     const b = bundle || collectECInterop({
         phase: "scan",
         turn: (typeof info !== "undefined" && Number.isInteger(info?.actionCount)) ? info.actionCount : -1,
@@ -1573,6 +1575,7 @@ description: {1 concise sentence narrative summary}
     const AC_OC_CARD_TITLE = "Auto-Cards Task — do not edit";
     const SYS_CONFIG_TYPE = "SysConfig";
     const SYS_TASK_TYPE = "SysTask";
+    const SYS_DICT_TYPE = "SysDict";
     // AutoCards has an explicitly immutable domain: HOOK, TEXT, and STOP
     const HOOK = inHook;
     const TEXT = ((typeof inText === "string") && inText) || "\n";
@@ -1583,13 +1586,15 @@ description: {1 concise sentence narrative summary}
     const [used, bans, auto, forenames, surnames, systemBans] = Array.from({length: 6}, () => new Set());
     const memoized = new Map();
     let peNamesSet = null;
-    const PE_GENERIC_HEADINGS = new Set([
-        "setting", "style", "writing style", "world", "notes", "plot", "rules", "instructions",
-        "ai instructions", "summary", "genre", "tone", "theme", "pov", "perspective",
-        "author's note", "authors note", "memory", "backstory", "character", "characters",
-        "protagonist", "you", "player", "inventory", "stats", "skills", "location",
-        "system", "format", "constraints", "guidelines", "entity", "card"
-    ]);
+    const PE_GENERIC_HEADINGS = (typeof globalThis !== "undefined" && globalThis.AIDDict && typeof globalThis.AIDDict.getSet === "function")
+        ? globalThis.AIDDict.getSet("common.pe_headings", { includeEn: true })
+        : new Set([
+            "setting", "style", "writing style", "world", "notes", "plot", "rules", "instructions",
+            "ai instructions", "summary", "genre", "tone", "theme", "pov", "perspective",
+            "author's note", "authors note", "memory", "backstory", "character", "characters",
+            "protagonist", "you", "player", "inventory", "stats", "skills", "location",
+            "system", "format", "constraints", "guidelines", "entity", "card"
+        ]);
     // Holds a reference to the data card singleton, remains unassigned unless required
     let data = null;
     // Validate globalThis.text
@@ -3324,25 +3329,43 @@ description: {1 concise sentence narrative summary}
                             // Schedule new titles for later insertion within the candidates database
                             const isPossessivePlaceCandidate = (cand, actText) => {
                                 if (!AC.config.filterPossessivePlaces || !cand || !actText) return false;
-                                const venueWordRx = /^(?:tavern|inn|shop|store|market|guild|clinic|academy|school|castle|fortress|palace|tower|temple|church|shrine|hall|chamber|room|office|house|manor|estate|warehouse|workshop|forge|bakery|apothecary|library|archive|dock|pier|gate)$/i;
+                                const dictApi = typeof globalThis !== "undefined" ? globalThis.AIDDict : null;
+                                const fallbackVenues = "tavern|inn|shop|store|market|guild|clinic|academy|school|castle|fortress|palace|tower|temple|church|shrine|hall|chamber|room|office|house|manor|estate|warehouse|workshop|forge|bakery|apothecary|library|archive|dock|pier|gate";
+                                const venueWordRx = (dictApi && typeof dictApi.getRegex === "function")
+                                    ? dictApi.getRegex("common.venues", (list, _map, h) => {
+                                        const sorted = [...list].sort((a, b) => b.length - a.length);
+                                        return sorted.length ? new RegExp(`^(?:${sorted.map(h.escapeRegExp).join("|")})$`, "i") : /(?!)/;
+                                    }, { cacheTag: "ec-venue-word", includeEn: true })
+                                    : new RegExp(`^(?:${fallbackVenues})$`, "i");
                                 const esc = String(cand).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-                                if (/(?:'s|\u2019s)\s+(?:[a-z0-9'-]+\s+){0,2}(?:tavern|inn|shop|store|market|guild|clinic|academy|school|castle|fortress|palace|tower|temple|church|shrine|hall|chamber|room|office|house|manor|estate|warehouse|workshop|forge|bakery|apothecary|library|archive|dock|pier|gate)\b/i.test(cand)) {
+                                const venueSuffixRx = (dictApi && typeof dictApi.getRegex === "function")
+                                    ? dictApi.getRegex("common.venues", (list, _map, h) => {
+                                        const sorted = [...list].sort((a, b) => b.length - a.length);
+                                        return sorted.length ? new RegExp(`(?:'s|\\u2019s)\\s+(?:[a-z0-9'-]+\\s+){0,2}(?:${sorted.map(h.escapeRegExp).join("|")})(?![\\p{L}\\p{N}_])`, "iu") : /(?!)/;
+                                    }, { cacheTag: "ec-venue-suffix", includeEn: true })
+                                    : new RegExp(`(?:'s|\\u2019s)\\s+(?:[a-z0-9'-]+\\s+){0,2}(?:${fallbackVenues})\\b`, "i");
+                                if (venueSuffixRx.test(cand)) {
                                     return true;
                                 }
-                                const allMentions = [...String(actText).matchAll(new RegExp(`\\b${esc}\\b`, "gi"))];
+                                const allMentions = [...String(actText).matchAll(new RegExp(`(?<![\\p{L}\\p{N}_])${esc}(?![\\p{L}\\p{N}_])`, "giu"))];
                                 if (allMentions.length === 0) {
                                     // formatTitle strips "'s" (e.g. "Garrick's Tavern" -> "Garrick Tavern")
                                     const parts = String(cand).trim().split(/\s+/);
                                     if (parts.length >= 2 && venueWordRx.test(parts[parts.length - 1])) {
                                         const escFirst = parts[0].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
                                         const escRest = parts.slice(1).map(p => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+");
-                                        if (new RegExp(`\\b${escFirst}(?:'s|\\u2019s)\\s+${escRest}\\b`, "i").test(actText)) {
+                                        if (new RegExp(`(?<![\\p{L}\\p{N}_])${escFirst}(?:'s|\\u2019s)\\s+${escRest}(?![\\p{L}\\p{N}_])`, "iu").test(actText)) {
                                             return true;
                                         }
                                     }
                                     return false;
                                 }
-                                const venueRx = /^\s*(?:'s|\u2019s)\s+(?:[a-z0-9'-]+\s+){0,2}(?:tavern|inn|shop|store|market|guild|clinic|academy|school|castle|fortress|palace|tower|temple|church|shrine|hall|chamber|room|office|house|manor|estate|warehouse|workshop|forge|bakery|apothecary|library|archive|dock|pier|gate)\b/i;
+                                const venueRx = (dictApi && typeof dictApi.getRegex === "function")
+                                    ? dictApi.getRegex("common.venues", (list, _map, h) => {
+                                        const sorted = [...list].sort((a, b) => b.length - a.length);
+                                        return sorted.length ? new RegExp(`^\\s*(?:'s|\\u2019s)\\s+(?:[a-z0-9'-]+\\s+){0,2}(?:${sorted.map(h.escapeRegExp).join("|")})(?![\\p{L}\\p{N}_])`, "iu") : /(?!)/;
+                                    }, { cacheTag: "ec-venue-after", includeEn: true })
+                                    : new RegExp(`^\\s*(?:'s|\\u2019s)\\s+(?:[a-z0-9'-]+\\s+){0,2}(?:${fallbackVenues})\\b`, "i");
                                 return allMentions.every(m => venueRx.test(String(actText).slice(m.index + m[0].length)));
                             };
                             for (const title of uniqueTitles) {
@@ -3359,8 +3382,10 @@ description: {1 concise sentence narrative summary}
                             }
                         }
                         function buildKiller(words) {
-                            return (new RegExp(("(?:^|\\s+|-)(?:" + (words
-                                .map(word => word.replace(".", "\\."))
+                            const safeWords = (Array.isArray(words) ? words : []).filter(Boolean);
+                            if (safeWords.length === 0) return /(?!)/g;
+                            return (new RegExp(("(?:^|\\s+|-)(?:" + (safeWords
+                                .map(word => Internal.escapeRegExp(String(word)))
                                 .join("|")
                             ) + ")(?:\\s+|-|$)"), "gi"));
                         }
@@ -3917,7 +3942,7 @@ description: {1 concise sentence narrative summary}
                         isSystemCard: c => {
                             if (!c || typeof c !== "object") return true;
                             if (c.type === SYS_CONFIG_TYPE || c.type === SYS_TASK_TYPE || c.isPinned === true) return true;
-                            if (/^(?:SysConfig|SysTask|SysData|Test|System|Sys|Config|Debug|Task|Data)$/i.test(String(c.type || "").trim())) return true;
+                            if (/^(?:SysConfig|SysTask|SysData|SysDict|Test|System|Sys|Config|Debug|Task|Data)$/i.test(String(c.type || "").trim())) return true;
                             const cTitle = String(c.title || "").trim();
                             if (/(?:do\s+not\s+edit|\bsettings\b|\bdiagnostics\b|^Configure\s+\S+|\bHand-?(?:over|out)\b|\brecord\s+data\b|\[sealed\])/i.test(cTitle)) return true;
                             if (/\[sealed\]/i.test(String(c.entry || "") + "\n" + String(c.description || ""))) return true;
@@ -5003,91 +5028,81 @@ description: {1 concise sentence narrative summary}
         }
     }); }
     function hoistWords() { return (class Words { static #cache = {}; static {
+        const dictApi = (typeof globalThis !== "undefined" && globalThis.AIDDict && typeof globalThis.AIDDict.registerPack === "function")
+            ? globalThis.AIDDict
+            : null;
+        const CORE_HONORIFICS = ["mr.", "ms.", "mrs.", "dr."];
+        const CORE_ABBREVIATIONS = ["sr.", "jr.", "etc.", "st.", "ex.", "inc."];
+        const CORE_MINOR = ["&", "the", "for", "of", "le", "la", "el"];
+        const CORE_PEERAGE = [
+            "sir", "lord", "lady", "king", "queen", "majesty", "duke", "duchess", "noble", "royal", "emperor", "empress", "great", "prince", "princess", "count", "countess", "baron", "baroness", "archduke", "archduchess", "marquis", "marquess", "viscount", "viscountess", "consort", "grand", "sultan", "sheikh", "tsar", "tsarina", "czar", "czarina", "viceroy", "monarch", "regent", "imperial", "sovereign", "president", "prime", "minister", "nurse", "doctor", "saint", "general", "private", "commander", "captain", "lieutenant", "sergeant", "admiral", "marshal", "baronet", "emir", "chancellor", "archbishop", "bishop", "cardinal", "abbot", "abbess", "shah", "maharaja", "maharani", "councillor", "squire", "lordship", "ladyship", "monseigneur", "mayor", "princeps", "chief", "chef", "their", "my", "his", "him", "he'd", "her", "she", "she'd", "you", "your", "yours", "you'd", "you've", "you'll", "yourself", "mine", "myself", "highness", "excellency", "farmer", "sheriff", "officer", "detective", "investigator", "miss", "mister", "colonel", "professor", "teacher", "agent", "heir", "heiress", "master", "mistress", "headmaster", "headmistress", "principal", "papa", "mama", "mommy", "daddy", "mother", "father", "grandma", "grandpa", "aunt", "auntie", "aunty", "uncle", "cousin", "sister", "brother", "holy", "holiness", "almighty", "senator", "congressman"
+        ];
+        const CORE_ENTITIES = [
+            "spring", "summer", "autumn", "fall", "winter",
+            "halloween", "christmas", "thanksgiving", "easter", "hanukkah", "passover", "ramadan", "eid", "diwali", "new year", "new year eve", "valentine day", "oktoberfest",
+            "mom", "dad", "child", "grandmother", "grandfather", "ladies", "gentlemen", "gentleman", "slave",
+            "his", "him", "he'd", "her", "she", "she'd", "you", "your", "yours", "you'd", "you've", "you'll", "you're", "yourself", "mine", "myself", "this", "that",
+            "god", "jesus", "buddha", "allah", "christ",
+            "bible", "holy bible", "qur'an", "quran", "hadith", "tafsir", "tanakh", "talmud", "torah", "vedas", "vatican", "paganism", "pagan",
+            "hindu", "hinduism", "christianity", "islam", "jew", "judaism", "taoism", "buddhist", "buddhism", "catholic", "baptist",
+            "earth", "moon", "sun", "new york city", "london", "paris", "tokyo", "beijing", "mumbai", "sydney", "berlin", "moscow", "los angeles", "san francisco", "chicago", "miami", "seattle", "vancouver", "toronto", "ottawa", "mexico city", "rio de janeiro", "cape town", "sao paulo", "bangkok", "delhi", "amsterdam", "seoul", "shanghai", "new delhi", "atlanta", "jerusalem", "africa", "north america", "south america", "central america", "asia", "north africa", "south africa", "boston", "rome", "america", "siberia", "new england", "manhattan", "bavaria", "catalonia", "greenland", "hong kong", "singapore",
+            "china", "india", "japan", "germany", "france", "spain", "italy", "canada", "australia", "brazil", "south africa", "russia", "north korea", "south korea", "iran", "iraq", "syria", "saudi arabia", "afghanistan", "pakistan", "uk", "britain", "england", "scotland", "wales", "northern ireland", "usa", "united states", "united states of america", "mexico", "turkey", "greece", "portugal", "poland", "netherlands", "belgium", "sweden", "norway", "finland", "denmark",
+            "united nations", "european union", "state", "nato", "nfl", "nba", "fbi", "cia", "harvard", "yale", "princeton", "ivy league", "little league", "nasa", "nsa", "noaa", "osha", "nascar", "daytona 500", "grand prix", "wwe", "mba", "superbowl",
+            "dollar", "euro", "pound", "yen", "rupee", "peso", "franc", "dinar", "bitcoin", "ethereum", "ruble", "won", "dirham",
+            "sydney opera house", "eiffel tower", "statue of liberty", "big ben", "great wall of china", "taj mahal", "pyramids of giza", "grand canyon", "mount everest",
+            "world war i", "world war 1", "wwi", "wwii", "world war ii", "world war 2", "wwii", "ww2", "cold war", "brexit", "american revolution", "french revolution", "holocaust", "cuban missile crisis",
+            "google", "microsoft", "apple", "amazon", "facebook", "tesla", "ibm", "intel", "samsung", "sony", "coca-cola", "nike", "ford", "chevy", "pontiac", "chrysler", "volkswagen", "lambo", "lamborghini", "ferrari", "pizza hut", "taco bell", "ai dungeon", "openai", "mcdonald", "mcdonalds", "kfc", "burger king", "disney",
+            "english", "french", "spanish", "german", "italian", "russian", "chinese", "japanese", "korean", "arabic", "portuguese", "hindi", "american", "canadian", "mexican", "brazilian", "indian", "australian", "egyptian", "greek", "swedish", "norwegian", "danish", "dutch", "turkish", "iranian", "ukraine", "asian", "british", "european", "polish", "thai", "vietnamese", "filipino", "malaysian", "indonesian", "finnish", "estonian", "latvian", "lithuanian", "czech", "slovak", "hungarian", "romanian", "bulgarian", "serbian", "croatian", "bosnian", "slovenian", "albanian", "georgian", "armenian", "azerbaijani", "kazakh", "uzbek", "mongolian", "hebrew", "persian", "pashto", "urdu", "bengali", "tamil", "telugu", "marathi", "gujarati", "swahili", "zulu", "xhosa", "african", "north african", "south african", "north american", "south american", "central american", "colombian", "argentinian", "chilean", "peruvian", "venezuelan", "ecuadorian", "bolivian", "paraguayan", "uruguayan", "cuban", "dominican", "arabian", "roman", "haitian", "puerto rican", "moroccan", "algerian", "tunisian", "saudi", "emirati", "qatarian", "bahraini", "omani", "yemeni", "syrian", "lebanese", "iraqi", "afghan", "pakistani", "sri lankan", "burmese", "laotian", "cambodian", "hawaiian", "victorian",
+            "elf", "elves", "elven", "dwarf", "dwarves", "dwarven", "human", "man", "men", "mankind", "humanity",
+            "pokemon", "pokémon", "minecraft", "beetles", "band-aid", "bandaid", "band aid", "big mac", "gpt", "chatgpt", "gpt-2", "gpt-3", "gpt-4", "gpt-4o", "mixtral", "mistral", "linux", "windows", "mac", "happy meal", "disneyland", "disneyworld",
+            "alabama", "alaska", "arizona", "arkansas", "california", "colorado", "connecticut", "delaware", "florida", "georgia", "hawaii", "idaho", "illinois", "indiana", "iowa", "kansas", "kentucky", "louisiana", "maine", "massachusetts", "michigan", "minnesota", "mississippi", "missouri", "nebraska", "nevada", "new hampshire", "new jersey", "new mexico", "new york", "north carolina", "north dakota", "ohio", "oklahoma", "oregon", "pennsylvania", "rhode island", "south carolina", "south dakota", "tennessee", "texas", "utah", "vermont", "west virginia", "wisconsin", "wyoming",
+            "british columbia", "manitoba", "new brunswick", "labrador", "nova scotia", "ontario", "prince edward island", "quebec", "saskatchewan", "northwest territories", "nunavut", "yukon", "newfoundland",
+            "new south wales", "queensland", "south australia", "tasmania", "western australia", "australian capital territory",
+            "html", "javascript", "python", "java", "c++", "php", "bluetooth", "json", "sql", "word", "dna", "icbm", "npc", "usb", "rsvp", "omg", "brb", "lol", "rofl", "smh", "ttyl", "rubik", "adam", "t-shirt", "tshirt", "t shirt", "led", "leds", "laser", "lasers", "qna", "q&a", "vip", "human resource", "human resources", "llm", "llc", "ceo", "cfo", "coo", "office", "blt", "suv", "suvs", "ems", "emt", "cbt", "cpr", "ferris wheel", "toy", "pet", "plaything", "m o"
+        ];
+        if (dictApi) {
+            dictApi.registerPack({
+                id: "ec-core-en",
+                version: "1.0.0",
+                lang: "en",
+                priority: 0,
+                mode: "merge",
+                dicts: {
+                    "ec.abbreviations": CORE_ABBREVIATIONS,
+                    "ec.minor_words": CORE_MINOR,
+                    "ec.peerage": CORE_PEERAGE,
+                    "ec.banned_entities": CORE_ENTITIES
+                }
+            });
+        }
         // Each word list is initialized only once before being cached!
         const wordListInitializers = {
             // These are being made available for externally fixing the AI raw mode bad truncation.
-            commonHonorificsAbbreviations: () => [
-                // Honorifics
-                'Dr', 'Mrs', 'Mr', 'Ms', 'Jr', 'Sr', 'Prof', 'Gen', 'Col', 'Capt', 'Maj', 'Lt', 'Cpl', 'Sgt', 'Pvt',
-                // Common Latin/English abbreviations
-                'e.g', 'i.e', 'etc', 'vs', 'cf', 'viz', 'et al', 'ibid', 'id',
-                // Units of measure (often have periods)
-                'in', 'ft', 'yd', 'mi', 'km', 'cm', 'mm', 'kg', 'g', 'mg', 'lb', 'oz', 'ml', 'L', 'cc', 'sq', 'cu', 'F', 'C',
-                // Geographic/Organizational abbreviations
-                'St', 'Ave', 'Blvd', 'Rd', 'Ct', 'Pl', 'P.O', 'Co', 'Corp', 'Inc', 'Ltd', 'Assn', 'Dept', 'Univ', 'Gov', 'Mfg',
-                // Time/Date
-                'Jan', 'Feb', 'Mar', 'Apr', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-                'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun',
-                'A.M', 'P.M',
-                // Academic/Titles
-                'Ph.D', 'M.D', 'B.A', 'B.S', 'M.A', 'J.D', 'Esq',
-                // Other common acronyms/initials that might use periods
-                'U.S', 'U.S.A', 'U.K', 'E.U', 'N.A.S.A', 'F.B.I', 'C.I.A', 'D.E.A', 'I.C.E',
-                // Miscellaneous
-                'Vol', 'Chap', 'Sec', 'Para', 'App', 'Conf', 'Min', 'Max', 'Avg', 'No', 'Fig'
-            ],
+            commonHonorificsAbbreviations: () => dictApi
+                ? [...dictApi.getList("common.abbreviations", { lowercase: false, includeEn: true })]
+                : [
+                    'Dr', 'Mrs', 'Mr', 'Ms', 'Jr', 'Sr', 'Prof', 'Gen', 'Col', 'Capt', 'Maj', 'Lt', 'Cpl', 'Sgt', 'Pvt',
+                    'e.g', 'i.e', 'etc', 'vs', 'cf', 'viz', 'et al', 'ibid', 'id',
+                    'in', 'ft', 'yd', 'mi', 'km', 'cm', 'mm', 'kg', 'g', 'mg', 'lb', 'oz', 'ml', 'L', 'cc', 'sq', 'cu', 'F', 'C',
+                    'St', 'Ave', 'Blvd', 'Rd', 'Ct', 'Pl', 'P.O', 'Co', 'Corp', 'Inc', 'Ltd', 'Assn', 'Dept', 'Univ', 'Gov', 'Mfg',
+                    'Jan', 'Feb', 'Mar', 'Apr', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+                    'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun',
+                    'A.M', 'P.M',
+                    'Ph.D', 'M.D', 'B.A', 'B.S', 'M.A', 'J.D', 'Esq',
+                    'U.S', 'U.S.A', 'U.K', 'E.U', 'N.A.S.A', 'F.B.I', 'C.I.A', 'D.E.A', 'I.C.E',
+                    'Vol', 'Chap', 'Sec', 'Para', 'App', 'Conf', 'Min', 'Max', 'Avg', 'No', 'Fig'
+                ],
 
             // Special-cased honorifics which are excluded from titles and ignored during split-by-sentences operations
-            honorifics: () => [
-                "mr.", "ms.", "mrs.", "dr."
-            ],
+            honorifics: () => dictApi ? [...dictApi.getList("common.honorifics", { includeEn: true })] : CORE_HONORIFICS,
             // Other special-cased abbreviations used to reformat titles and split-by-sentences
-            abbreviations: () => [
-                "sr.", "jr.", "etc.", "st.", "ex.", "inc."
-            ],
+            abbreviations: () => dictApi ? [...dictApi.getList("ec.abbreviations", { includeEn: true })] : CORE_ABBREVIATIONS,
             // Lowercase minor connector words which may exist within titles
-            minor: () => [
-                "&", "the", "for", "of", "le", "la", "el"
-            ],
+            minor: () => dictApi ? [...dictApi.getList("ec.minor_words", { includeEn: true })] : CORE_MINOR,
             // Removed from shortened titles for improved memory detection and trigger keword assignments
-            peerage: () => [
-                "sir", "lord", "lady", "king", "queen", "majesty", "duke", "duchess", "noble", "royal", "emperor", "empress", "great", "prince", "princess", "count", "countess", "baron", "baroness", "archduke", "archduchess", "marquis", "marquess", "viscount", "viscountess", "consort", "grand", "sultan", "sheikh", "tsar", "tsarina", "czar", "czarina", "viceroy", "monarch", "regent", "imperial", "sovereign", "president", "prime", "minister", "nurse", "doctor", "saint", "general", "private", "commander", "captain", "lieutenant", "sergeant", "admiral", "marshal", "baronet", "emir", "chancellor", "archbishop", "bishop", "cardinal", "abbot", "abbess", "shah", "maharaja", "maharani", "councillor", "squire", "lordship", "ladyship", "monseigneur", "mayor", "princeps", "chief", "chef", "their", "my", "his", "him", "he'd", "her", "she", "she'd", "you", "your", "yours", "you'd", "you've", "you'll", "yourself", "mine", "myself", "highness", "excellency", "farmer", "sheriff", "officer", "detective", "investigator", "miss", "mister", "colonel", "professor", "teacher", "agent", "heir", "heiress", "master", "mistress", "headmaster", "headmistress", "principal", "papa", "mama", "mommy", "daddy", "mother", "father", "grandma", "grandpa", "aunt", "auntie", "aunty", "uncle", "cousin", "sister", "brother", "holy", "holiness", "almighty", "senator", "congressman"
-            ],
-            // Common named entities represent special-cased INVALID card titles. Because these concepts are already abundant within the AI's training data, generating story cards for any of these would be both annoying and superfluous. Therefore, Words.entities is accessed during banned titles initialization to prevent their appearance
-            entities: () => [
-                // Seasons
-                "spring", "summer", "autumn", "fall", "winter",
-                // Holidays
-                "halloween", "christmas", "thanksgiving", "easter", "hanukkah", "passover", "ramadan", "eid", "diwali", "new year", "new year eve", "valentine day", "oktoberfest",
-                // People terms
-                "mom", "dad", "child", "grandmother", "grandfather", "ladies", "gentlemen", "gentleman", "slave",
-                // Capitalizable pronoun thingys
-                "his", "him", "he'd", "her", "she", "she'd", "you", "your", "yours", "you'd", "you've", "you'll", "you're", "yourself", "mine", "myself", "this", "that",
-                // Religious figures & deities
-                "god", "jesus", "buddha", "allah", "christ",
-                // Religious texts & concepts
-                "bible", "holy bible", "qur'an", "quran", "hadith", "tafsir", "tanakh", "talmud", "torah", "vedas", "vatican", "paganism", "pagan",
-                // Religions & belief systems
-                "hindu", "hinduism", "christianity", "islam", "jew", "judaism", "taoism", "buddhist", "buddhism", "catholic", "baptist",
-                // Common locations
-                "earth", "moon", "sun", "new york city", "london", "paris", "tokyo", "beijing", "mumbai", "sydney", "berlin", "moscow", "los angeles", "san francisco", "chicago", "miami", "seattle", "vancouver", "toronto", "ottawa", "mexico city", "rio de janeiro", "cape town", "sao paulo", "bangkok", "delhi", "amsterdam", "seoul", "shanghai", "new delhi", "atlanta", "jerusalem", "africa", "north america", "south america", "central america", "asia", "north africa", "south africa", "boston", "rome", "america", "siberia", "new england", "manhattan", "bavaria", "catalonia", "greenland", "hong kong", "singapore",
-                // Countries & political entities
-                "china", "india", "japan", "germany", "france", "spain", "italy", "canada", "australia", "brazil", "south africa", "russia", "north korea", "south korea", "iran", "iraq", "syria", "saudi arabia", "afghanistan", "pakistan", "uk", "britain", "england", "scotland", "wales", "northern ireland", "usa", "united states", "united states of america", "mexico", "turkey", "greece", "portugal", "poland", "netherlands", "belgium", "sweden", "norway", "finland", "denmark",
-                // Organizations & unions
-                "united nations", "european union", "state", "nato", "nfl", "nba", "fbi", "cia", "harvard", "yale", "princeton", "ivy league", "little league", "nasa", "nsa", "noaa", "osha", "nascar", "daytona 500", "grand prix", "wwe", "mba", "superbowl",
-                // Currencies
-                "dollar", "euro", "pound", "yen", "rupee", "peso", "franc", "dinar", "bitcoin", "ethereum", "ruble", "won", "dirham",
-                // Landmarks
-                "sydney opera house", "eiffel tower", "statue of liberty", "big ben", "great wall of china", "taj mahal", "pyramids of giza", "grand canyon", "mount everest",
-                // Events
-                "world war i", "world war 1", "wwi", "wwii", "world war ii", "world war 2", "wwii", "ww2", "cold war", "brexit", "american revolution", "french revolution", "holocaust", "cuban missile crisis",
-                // Companies
-                "google", "microsoft", "apple", "amazon", "facebook", "tesla", "ibm", "intel", "samsung", "sony", "coca-cola", "nike", "ford", "chevy", "pontiac", "chrysler", "volkswagen", "lambo", "lamborghini", "ferrari", "pizza hut", "taco bell", "ai dungeon", "openai", "mcdonald", "mcdonalds", "kfc", "burger king", "disney",
-                // Nationalities & languages
-                "english", "french", "spanish", "german", "italian", "russian", "chinese", "japanese", "korean", "arabic", "portuguese", "hindi", "american", "canadian", "mexican", "brazilian", "indian", "australian", "egyptian", "greek", "swedish", "norwegian", "danish", "dutch", "turkish", "iranian", "ukraine", "asian", "british", "european", "polish", "thai", "vietnamese", "filipino", "malaysian", "indonesian", "finnish", "estonian", "latvian", "lithuanian", "czech", "slovak", "hungarian", "romanian", "bulgarian", "serbian", "croatian", "bosnian", "slovenian", "albanian", "georgian", "armenian", "azerbaijani", "kazakh", "uzbek", "mongolian", "hebrew", "persian", "pashto", "urdu", "bengali", "tamil", "telugu", "marathi", "gujarati", "swahili", "zulu", "xhosa", "african", "north african", "south african", "north american", "south american", "central american", "colombian", "argentinian", "chilean", "peruvian", "venezuelan", "ecuadorian", "bolivian", "paraguayan", "uruguayan", "cuban", "dominican", "arabian", "roman", "haitian", "puerto rican", "moroccan", "algerian", "tunisian", "saudi", "emirati", "qatarian", "bahraini", "omani", "yemeni", "syrian", "lebanese", "iraqi", "afghan", "pakistani", "sri lankan", "burmese", "laotian", "cambodian", "hawaiian", "victorian",
-                // Fantasy stuff
-                "elf", "elves", "elven", "dwarf", "dwarves", "dwarven", "human", "man", "men", "mankind", "humanity",
-                // IPs
-                "pokemon", "pokémon", "minecraft", "beetles", "band-aid", "bandaid", "band aid", "big mac", "gpt", "chatgpt", "gpt-2", "gpt-3", "gpt-4", "gpt-4o", "mixtral", "mistral", "linux", "windows", "mac", "happy meal", "disneyland", "disneyworld",
-                // US states
-                "alabama", "alaska", "arizona", "arkansas", "california", "colorado", "connecticut", "delaware", "florida", "georgia", "hawaii", "idaho", "illinois", "indiana", "iowa", "kansas", "kentucky", "louisiana", "maine", "massachusetts", "michigan", "minnesota", "mississippi", "missouri", "nebraska", "nevada", "new hampshire", "new jersey", "new mexico", "new york", "north carolina", "north dakota", "ohio", "oklahoma", "oregon", "pennsylvania", "rhode island", "south carolina", "south dakota", "tennessee", "texas", "utah", "vermont", "west virginia", "wisconsin", "wyoming",
-                // Canadian Provinces & Territories
-                "british columbia", "manitoba", "new brunswick", "labrador", "nova scotia", "ontario", "prince edward island", "quebec", "saskatchewan", "northwest territories", "nunavut", "yukon", "newfoundland",
-                // Australian States & Territories
-                "new south wales", "queensland", "south australia", "tasmania", "western australia", "australian capital territory",
-                // idk
-                "html", "javascript", "python", "java", "c++", "php", "bluetooth", "json", "sql", "word", "dna", "icbm", "npc", "usb", "rsvp", "omg", "brb", "lol", "rofl", "smh", "ttyl", "rubik", "adam", "t-shirt", "tshirt", "t shirt", "led", "leds", "laser", "lasers", "qna", "q&a", "vip", "human resource", "human resources", "llm", "llc", "ceo", "cfo", "coo", "office", "blt", "suv", "suvs", "ems", "emt", "cbt", "cpr", "ferris wheel", "toy", "pet", "plaything", "m o"
-            ],
+            peerage: () => dictApi ? [...dictApi.getList("ec.peerage", { includeEn: true })] : CORE_PEERAGE,
+            // Common named entities represent special-cased INVALID card titles.
+            entities: () => dictApi ? [...dictApi.getList("ec.banned_entities", { includeEn: true })] : CORE_ENTITIES,
             // Unwanted values
             undesirables: () => [
                 [343332, 451737, 323433, 377817], [436425, 356928, 363825, 444048], [323433, 428868, 310497, 413952], [350097, 66825, 436425, 413952, 406593, 444048], [316932, 330000, 436425, 392073], [444048, 356928, 323433], [451737, 444048, 363825], [330000, 310497, 392073, 399300]
@@ -5403,14 +5418,17 @@ description: {1 concise sentence narrative summary}
             // Create a regex pattern from a list of common abbreviations (e.g., "Mr.", "Mrs.", "e.g.").
             // This is used in a negative lookbehind to prevent mistaking an abbreviation for a phrase end.
             const abbrPattern = Words.commonHonorificsAbbreviations
-                .map(abbr => abbr.replace(/\./g, '\\.')) // Escape any literal periods in the abbreviations
+                .map(abbr => Internal.escapeRegExp(String(abbr || "")))
+                .filter(Boolean)
                 .join('|');
 
             // Define what constitutes a "true" phrase ending. This includes:
             // 1. Punctuation like ellipses, "?", "!", or ",".
             // 2. A period that is NOT part of an abbreviation.
             // 3. Any of the above can be optionally followed by a closing quote, parenthesis, or other matching delimiters.
-            const truePhraseEnd = `(?:\\.{3}|[?!,]|(?<!\\b(?:${abbrPattern}))\\.)['")\\]}]?`;
+            const truePhraseEnd = abbrPattern
+                ? `(?:\\.{3}|[?!,]|(?<!\\b(?:${abbrPattern}))\\.)['")\\]}]?`
+                : `(?:\\.{3}|[?!,\\.])['")\\]}]?`;
 
             // This regex splits the entire string into two parts:
             // Group 1: The "keep" part. Everything from the start to the last valid phrase end.
@@ -7544,8 +7562,8 @@ description: {1 concise sentence narrative summary}
     }
     function isNonConvertibleSystemCard(card) {
         if (!card || typeof card !== "object") return true;
-        if (card.type === SYS_CONFIG_TYPE || card.type === SYS_TASK_TYPE) return true;
-        if (/^(?:Test|System|Sys|Config|Debug|Task)$/i.test(String(card.type || "").trim())) return true;
+        if (card.type === SYS_CONFIG_TYPE || card.type === SYS_TASK_TYPE || card.type === SYS_DICT_TYPE) return true;
+        if (/^(?:Test|System|Sys|SysDict|Config|Debug|Task)$/i.test(String(card.type || "").trim())) return true;
         if (/^Orig:\s*/i.test(String(card.title || "").trim())) return true;
         if (isProtectedInteropCard(card)) return true;
         return false;
@@ -7721,6 +7739,17 @@ description: {1 concise sentence narrative summary}
                         + `  - Total Cards:      ${totalCards} (Lore: ${loreCardCount}, Brains: ${brainCardCount})\n`
                         + `  - SysConfig Cards:  Auto-Cards: ${hasMaster ? "Yes" : "No"} | Entity Cards: ${hasCompanion ? "Yes" : "No"} | Inner Entity: ${hasInnerEntity ? "Yes" : "No"}\n`
                         + `  - SysTask Card:     ${hasTaskCard ? "Present" : "None"}\n`
+                        + (() => {
+                            const dictApi = typeof globalThis !== "undefined" ? globalThis.AIDDict : null;
+                            if (!dictApi || typeof dictApi.listPacks !== "function") return "";
+                            const packs = dictApi.listPacks({ storyCards: cards });
+                            const custom = packs.filter(p => p && p.source !== "builtin" && p.id !== "ec-core-en");
+                            const warns = typeof dictApi.getWarnings === "function" ? dictApi.getWarnings() : [];
+                            return `  - Dictionary Packs: ${packs.length} active (lang=${dictApi.getActiveLang ? dictApi.getActiveLang() : "en"}`
+                                + (custom.length > 0 ? `, custom: ${custom.map(p => p.id).join(", ")}` : "")
+                                + (warns.length > 0 ? `, warnings: ${warns.length}` : "")
+                                + `)\n`;
+                        })()
                         + `================================\n\n`;
                     logEvent(`/${cmdPrefix} info`);
                 } else if (cli.flags.scan) {
