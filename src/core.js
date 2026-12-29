@@ -791,7 +791,7 @@ description: {1 concise sentence narrative summary}
     let DEFAULT_EC_CARD_GENERATION_PROMPT = EC_PRESETS.standard;
 
     // [*EC] Mapping of command flags/aliases to normalized Entity types
-    const TYPE_ALIAS_MAP = {
+    const BASE_TYPE_ALIAS_MAP = {
         // Person
         'p': 'Person',
         'person': 'Person',
@@ -828,6 +828,14 @@ description: {1 concise sentence narrative summary}
         'when': 'Event',
         'incident': 'Event'
     };
+    const TYPE_ALIAS_MAP = (() => {
+        const dictApi = (typeof globalThis !== "undefined" && globalThis.AIDDict && typeof globalThis.AIDDict.getMap === "function")
+            ? globalThis.AIDDict
+            : null;
+        if (!dictApi) return BASE_TYPE_ALIAS_MAP;
+        const extra = dictApi.getMap("ec.type_aliases", { includeEn: true });
+        return Object.assign({}, BASE_TYPE_ALIAS_MAP, extra || {});
+    })();
 
     /**
      * Tokenizes a command line string respecting single/double/smart quotes,

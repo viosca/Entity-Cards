@@ -8,8 +8,8 @@
 //
 //                        Entity Cards (Ver.3_2_0)
 //
-//   Build Generation: 2026-12-29 08:22:23 UTC
-//   Git Commit:       6c58e58
+//   Build Generation: 2026-12-29 08:48:03 UTC
+//   Git Commit:       15bc3d8
 //   Submodules:       AID-Getopt: 14635c6
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2026-12-29 08:22:23 UTC
+- Build Generation: 2026-12-29 08:48:03 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -39,8 +39,8 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 */
 
 var EC_BUILD_VERSION = "3.2.0";
-var EC_BUILD_TIMESTAMP = "2026-12-29 08:22:23 UTC";
-var EC_BUILD_GIT_HASH = "6c58e58";
+var EC_BUILD_TIMESTAMP = "2026-12-29 08:48:03 UTC";
+var EC_BUILD_GIT_HASH = "15bc3d8";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -4210,7 +4210,7 @@ description: {1 concise sentence narrative summary}
     let DEFAULT_EC_CARD_GENERATION_PROMPT = EC_PRESETS.standard;
 
     // [*EC] Mapping of command flags/aliases to normalized Entity types
-    const TYPE_ALIAS_MAP = {
+    const BASE_TYPE_ALIAS_MAP = {
         // Person
         'p': 'Person',
         'person': 'Person',
@@ -4247,6 +4247,14 @@ description: {1 concise sentence narrative summary}
         'when': 'Event',
         'incident': 'Event'
     };
+    const TYPE_ALIAS_MAP = (() => {
+        const dictApi = (typeof globalThis !== "undefined" && globalThis.AIDDict && typeof globalThis.AIDDict.getMap === "function")
+            ? globalThis.AIDDict
+            : null;
+        if (!dictApi) return BASE_TYPE_ALIAS_MAP;
+        const extra = dictApi.getMap("ec.type_aliases", { includeEn: true });
+        return Object.assign({}, BASE_TYPE_ALIAS_MAP, extra || {});
+    })();
 
     /**
      * Tokenizes a command line string respecting single/double/smart quotes,
