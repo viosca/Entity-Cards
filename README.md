@@ -47,6 +47,7 @@ You can switch between **Entity Cards** mode and **Classic Auto-Cards** mode at 
 * **Story Card Encapsulation / Containers:** Optional `{ Entity: ... }` boundary wrappers with `ENTITY_BEGIN` and `ENTITY_END` sentinels to keep story card formatting clean and contained.
 * **Dynamic Context Header:** Automatically replaces `"World Lore:"` with a customizable header (default `"Named Entities (NER):"`) during context building, without needing manual edits to your `Context` script tab.
 * **Dual Script & Command Aliases:** Call either `EntityCards(...)` or `AutoCards(...)` in your scenario scripts, and use either `/ec` or `/ac` in-game commands.
+* **Modular Dictionary Packs (`SysDict` & `AIDDict`):** Word lists (`common.venues`, `common.abbreviations`, `common.pe_headings`, `ec.minor_words`, `ec.peerage`, `ec.banned_entities`, `ec.type_aliases`) resolve lazily from the built-in `core-en` baseline plus any plaintext `type: "SysDict"` Story Cards (with empty `keys` so zero tokens leak to the LLM). Packs support `+` (add), `-` (remove/un-ban from `ec.banned_entities` while preserving explicit `Configure` card bans), `mode: replace`, and automatic `lang` switching when paired with `Loca-LoLa`. (`Words.undesirables` remains internal.)
 
 > 🧭 **Multi-Slot Architecture:** Running multiple scripts in your adventure? See the [Dynamic Slot Management & Graceful Degradation Guide](docs/DYNAMIC_SLOT_MANAGEMENT_GUIDE.md) for how slots coordinate, self-heal, and gracefully handle being toggled on or off.
 
