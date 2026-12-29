@@ -1189,7 +1189,9 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
             "Setting: A rain-slicked harbor city.",
             "**Elena:** A guarded accountant at Larion Shipping.",
             "- Élodie: Quiet archivist at the Athenaeum.",
-            "Marcus: Former dockmaster."
+            "Marcus: Former dockmaster.",
+            "{Joe: Veteran mechanic at the yard.}",
+            "{Entity: {title: Ignored}}"
         ].join("\n")
     };
 
@@ -1197,14 +1199,15 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     callHook("context", "Init", false);
     callHook("output", "");
 
-    // 1. /ec -s --pe lists structured PE entities without Story Cards (excludes Setting:)
+    // 1. /ec -s --pe lists structured PE entities without Story Cards (excludes Setting: and Entity:)
     sandbox.info.actionCount = 2;
     const scanPeOut = callHook("input", "/ec -s --pe") + "\n" + callHook("output", "");
-    assert(scanPeOut.includes("/EC scan (PE) -> Found 3 uncarded structured entities in Plot Essentials:"),
-        `Expected 3 uncarded PE entities, got: ${scanPeOut}`);
-    assert(scanPeOut.includes("Elena") && scanPeOut.includes("Élodie") && scanPeOut.includes("Marcus"),
-        `Expected Elena, Élodie, and Marcus listed, got: ${scanPeOut}`);
-    assert(!scanPeOut.includes("Setting"), `Generic 'Setting:' header must be excluded, got: ${scanPeOut}`);
+    assert(scanPeOut.includes("/EC scan (PE) -> Found 4 uncarded structured entities in Plot Essentials:"),
+        `Expected 4 uncarded PE entities, got: ${scanPeOut}`);
+    assert(scanPeOut.includes("Elena") && scanPeOut.includes("Élodie") && scanPeOut.includes("Marcus") && scanPeOut.includes("Joe"),
+        `Expected Elena, Élodie, Marcus, and Joe listed, got: ${scanPeOut}`);
+    assert(!scanPeOut.includes("Setting") && !scanPeOut.includes("Entity"),
+        `Generic 'Setting:' / 'Entity:' headers must be excluded, got: ${scanPeOut}`);
     assert(sandbox.state.AutoCards.database.peCache.hash !== null, "Expected FNV-1a peCache.hash populated");
 
     // 2. Manual /ec "Elena" -p still works even though Elena is in PE

@@ -8,8 +8,8 @@
 //
 //                        Entity Cards (Ver.3_2_0)
 //
-//   Build Generation: 2026-12-28 20:18:44 UTC
-//   Git Commit:       b8211d3
+//   Build Generation: 2026-12-29 00:14:33 UTC
+//   Git Commit:       c3eb5dd
 //   Submodules:       AID-Getopt: 14635c6
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2026-12-28 20:18:44 UTC
+- Build Generation: 2026-12-29 00:14:33 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -39,8 +39,8 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 */
 
 var EC_BUILD_VERSION = "3.2.0";
-var EC_BUILD_TIMESTAMP = "2026-12-28 20:18:44 UTC";
-var EC_BUILD_GIT_HASH = "b8211d3";
+var EC_BUILD_TIMESTAMP = "2026-12-29 00:14:33 UTC";
+var EC_BUILD_GIT_HASH = "c3eb5dd";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -4375,7 +4375,7 @@ description: {1 concise sentence narrative summary}
         "ai instructions", "summary", "genre", "tone", "theme", "pov", "perspective",
         "author's note", "authors note", "memory", "backstory", "character", "characters",
         "protagonist", "you", "player", "inventory", "stats", "skills", "location",
-        "system", "format", "constraints", "guidelines"
+        "system", "format", "constraints", "guidelines", "entity", "card"
     ]);
     // Holds a reference to the data card singleton, remains unassigned unless required
     let data = null;
@@ -10302,7 +10302,7 @@ description: {1 concise sentence narrative summary}
         }
         memoized.clear();
         const parsed = new Set();
-        const headingRx = /^(?:[-*•#]+\s*)?(?:\*\*)?(\p{Lu}[\p{L}\p{N}' ._-]{1,38}?)(?:\s*:\s*\*\*|\s*(?:\*\*)?\s*:)/u;
+        const headingRx = /^(?:\{\s*)?(?:[-*•#]+\s*)?(?:\*\*)?(\p{Lu}[\p{L}\p{N}' ._-]{1,38}?)(?:\s*:\s*\*\*|\s*(?:\*\*)?\s*:)/u;
         for (const rawLine of peText.split(/\r?\n/)) {
             const line = rawLine.trim();
             if (!line) continue;

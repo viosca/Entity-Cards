@@ -1588,7 +1588,7 @@ description: {1 concise sentence narrative summary}
         "ai instructions", "summary", "genre", "tone", "theme", "pov", "perspective",
         "author's note", "authors note", "memory", "backstory", "character", "characters",
         "protagonist", "you", "player", "inventory", "stats", "skills", "location",
-        "system", "format", "constraints", "guidelines"
+        "system", "format", "constraints", "guidelines", "entity", "card"
     ]);
     // Holds a reference to the data card singleton, remains unassigned unless required
     let data = null;
@@ -7515,7 +7515,7 @@ description: {1 concise sentence narrative summary}
         }
         memoized.clear();
         const parsed = new Set();
-        const headingRx = /^(?:[-*•#]+\s*)?(?:\*\*)?(\p{Lu}[\p{L}\p{N}' ._-]{1,38}?)(?:\s*:\s*\*\*|\s*(?:\*\*)?\s*:)/u;
+        const headingRx = /^(?:\{\s*)?(?:[-*•#]+\s*)?(?:\*\*)?(\p{Lu}[\p{L}\p{N}' ._-]{1,38}?)(?:\s*:\s*\*\*|\s*(?:\*\*)?\s*:)/u;
         for (const rawLine of peText.split(/\r?\n/)) {
             const line = rawLine.trim();
             if (!line) continue;
