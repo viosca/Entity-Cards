@@ -8,8 +8,8 @@
 //
 //                        Entity Cards (Ver.3_2_0)
 //
-//   Build Generation: 2026-12-29 08:48:03 UTC
-//   Git Commit:       15bc3d8
+//   Build Generation: 2026-12-29 22:17:15 UTC
+//   Git Commit:       30e8e34
 //   Submodules:       AID-Getopt: 14635c6
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2026-12-29 08:48:03 UTC
+- Build Generation: 2026-12-29 22:17:15 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -39,8 +39,8 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 */
 
 var EC_BUILD_VERSION = "3.2.0";
-var EC_BUILD_TIMESTAMP = "2026-12-29 08:48:03 UTC";
-var EC_BUILD_GIT_HASH = "15bc3d8";
+var EC_BUILD_TIMESTAMP = "2026-12-29 22:17:15 UTC";
+var EC_BUILD_GIT_HASH = "30e8e34";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -1480,8 +1480,8 @@ registerECInteropAdapter({
 // BEGIN BUNDLED AID-STDIO
 // ============================================================================
 var AID_STDIO_VERSION = "1.1.0";
-var AID_STDIO_GIT_HASH = "9a069cc";
-var AID_STDIO_TIMESTAMP = "2026-12-29 08:22:13 UTC";
+var AID_STDIO_GIT_HASH = "561790f";
+var AID_STDIO_TIMESTAMP = "2026-12-29 22:16:29 UTC";
 
 /**
  * AID-MP — Multiplayer Roster Discovery & Target Resolution for AI Dungeon
@@ -1942,7 +1942,7 @@ var AID_STDIO_TIMESTAMP = "2026-12-29 08:22:13 UTC";
     "use strict";
 
     const RUNTIME_KEY = "_AID_DICT_RUNTIME";
-    const SECTION_HEADER_RX = /^([a-z][a-z0-9_]*\.[a-z][a-z0-9_]*)\s*:$/i;
+    const SECTION_HEADER_RX = /^([a-z][a-z0-9_]*\.[a-z][a-z0-9_]*)(?:\s*\[([a-z0-9_,\s*-]+)\])?\s*:$/i;
     const META_LINE_RX = /^#?\s*(id|version|lang|priority|mode)\s*:\s*(.+)$/i;
     const DISABLED_TITLE_RX = /\[(?:OFF|Disabled)\]\s*$/i;
 
@@ -1978,21 +1978,40 @@ var AID_STDIO_TIMESTAMP = "2026-12-29 08:22:13 UTC";
             .replace(/^-+|-+$/g, "") || "unnamed-pack";
     }
 
-    function normalizeLang(raw) {
+    function normalizeLangToken(raw) {
         const s = String(raw || "").trim().toLowerCase().replace(/_/g, "-");
         if (!s || s === "all" || s === "any") return "*";
         return s;
     }
 
+    function normalizeLang(raw) {
+        const str = String(raw || "").trim();
+        if (!str) return "*";
+        if (str.includes(",")) {
+            const tokens = str.split(",").map(normalizeLangToken).filter(Boolean);
+            if (!tokens.length) return "*";
+            return tokens.includes("*") ? "*" : [...new Set(tokens)].join(",");
+        }
+        return normalizeLangToken(str);
+    }
+
     function langMatches(packLang, activeLang, includeEn) {
-        const pLang = normalizeLang(packLang);
-        const aLang = normalizeLang(activeLang);
-        if (pLang === "*" || aLang === "*") return true;
-        if (pLang === aLang) return true;
-        const pBase = pLang.split("-")[0];
-        const aBase = aLang.split("-")[0];
-        if (pBase && aBase && pBase === aBase) return true;
-        if (includeEn && pBase === "en") return true;
+        const pRaw = normalizeLang(packLang);
+        const aRaw = normalizeLang(activeLang);
+        if (pRaw === "*" || aRaw === "*") return true;
+        const pTokens = pRaw.split(",");
+        const aTokens = aRaw.split(",");
+        for (const pLang of pTokens) {
+            if (pLang === "*") return true;
+            const pBase = pLang.split("-")[0];
+            if (includeEn && pBase === "en") return true;
+            for (const aLang of aTokens) {
+                if (aLang === "*") return true;
+                if (pLang === aLang) return true;
+                const aBase = aLang.split("-")[0];
+                if (pBase && aBase && pBase === aBase) return true;
+            }
+        }
         return false;
     }
 
@@ -2039,7 +2058,7 @@ var AID_STDIO_TIMESTAMP = "2026-12-29 08:22:13 UTC";
             if (!/^(?:Loca-?LoLa|Localized\s+Languages)\b/i.test(title)) continue;
             if (DISABLED_TITLE_RX.test(title)) continue;
             const entry = String(c.entry || "");
-            const m = entry.match(/(?:ISO\s*Code\s*:\s*([a-z0-9-]+)|Active\s+Language\s*:[^\n(]*\(([a-z0-9-]+)\))/i);
+            const m = entry.match(/(?:(?:ISO|Language)\s*Code\s*:\s*([a-z0-9-]+)|Active\s+Language\s*:[^\n(]*\(([a-z0-9-]+)\))/i);
             if (m && (m[1] || m[2])) {
                 return normalizeLang(m[1] || m[2]);
             }
@@ -2146,7 +2165,15 @@ var AID_STDIO_TIMESTAMP = "2026-12-29 08:22:13 UTC";
 
     function unquoteValue(raw) {
         const s = String(raw || "").trim();
-        if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+        if (s.startsWith('"') && s.endsWith('"') && s.length >= 2) {
+            return s.slice(1, -1).replace(/\\([nrt"\\])/g, (_, ch) => {
+                if (ch === "n") return "\n";
+                if (ch === "r") return "\r";
+                if (ch === "t") return "\t";
+                return ch;
+            });
+        }
+        if (s.startsWith("'") && s.endsWith("'") && s.length >= 2) {
             return s.slice(1, -1);
         }
         return s;
@@ -2176,6 +2203,7 @@ var AID_STDIO_TIMESTAMP = "2026-12-29 08:22:13 UTC";
     function parseSubsetYamlBody(body, packId, defaultMode, warnings) {
         const dicts = Object.create(null);
         let curNs = null;
+        let curSec = null;
         const lines = String(body || "").split(/\r?\n/);
 
         for (let idx = 0; idx < lines.length; idx++) {
@@ -2183,25 +2211,32 @@ var AID_STDIO_TIMESTAMP = "2026-12-29 08:22:13 UTC";
             const trimmed = rawLine.trim();
             if (!trimmed || trimmed.startsWith("#")) continue;
 
-            // Unindented `<domain>.<key>:` header
+            // Unindented `<domain>.<key>:` or `<domain>.<key> [lang1,lang2]:` header
             if (!/^\s/.test(rawLine)) {
                 const secMatch = trimmed.match(SECTION_HEADER_RX);
                 if (secMatch) {
                     curNs = secMatch[1].toLowerCase();
-                    if (!dicts[curNs]) {
-                        dicts[curNs] = { op: defaultMode, add: [], remove: [], map: null };
+                    const secLang = secMatch[2] ? normalizeLang(secMatch[2]) : null;
+                    if (!Array.isArray(dicts[curNs])) {
+                        dicts[curNs] = [];
                     }
+                    let existing = dicts[curNs].find(s => s.lang === secLang);
+                    if (!existing) {
+                        existing = { lang: secLang, op: defaultMode, add: [], remove: [], map: null };
+                        dicts[curNs].push(existing);
+                    }
+                    curSec = existing;
                     continue;
                 }
             }
 
-            if (!curNs) {
+            if (!curNs || !curSec) {
                 if (META_LINE_RX.test(trimmed)) continue;
                 warnings.push({ packId, line: idx + 1, text: trimmed.slice(0, 80), reason: "Content outside namespace section" });
                 continue;
             }
 
-            const sec = dicts[curNs];
+            const sec = curSec;
             if (trimmed.startsWith("+ ") || trimmed === "+") {
                 const term = unquoteValue(trimmed.slice(1));
                 if (term) sec.add.push(term);
@@ -2216,7 +2251,40 @@ var AID_STDIO_TIMESTAMP = "2026-12-29 08:22:13 UTC";
             const kvMatch = trimmed.match(/^([^:]+?)\s*:\s*(.*)$/);
             if (kvMatch) {
                 const k = unquoteValue(kvMatch[1]);
-                const v = unquoteValue(kvMatch[2]);
+                const rawVal = kvMatch[2].trim();
+                // YAML literal block scalar: `key: |`
+                if (rawVal === "|") {
+                    const keyIndent = (rawLine.match(/^\s*/) || [""])[0].length;
+                    const blockLines = [];
+                    let stripIndent = null;
+                    let j = idx + 1;
+                    for (; j < lines.length; j++) {
+                        const nextRaw = lines[j];
+                        if (!nextRaw.trim()) {
+                            blockLines.push(null);
+                            continue;
+                        }
+                        const lineIndent = (nextRaw.match(/^\s*/) || [""])[0].length;
+                        if (lineIndent <= keyIndent) break;
+                        if (stripIndent === null || lineIndent < stripIndent) {
+                            stripIndent = lineIndent;
+                        }
+                        blockLines.push(nextRaw);
+                    }
+                    while (blockLines.length > 0 && blockLines[blockLines.length - 1] === null) {
+                        blockLines.pop();
+                    }
+                    const joined = blockLines
+                        .map(l => (l === null ? "" : l.slice(stripIndent || 0)))
+                        .join("\n");
+                    if (k) {
+                        sec.map ??= Object.create(null);
+                        sec.map[k] = joined;
+                    }
+                    idx = j - 1;
+                    continue;
+                }
+                const v = unquoteValue(rawVal);
                 if (k.toLowerCase() === "mode" && (v === "merge" || v === "replace")) {
                     sec.op = v;
                 } else if (k) {
@@ -2230,6 +2298,20 @@ var AID_STDIO_TIMESTAMP = "2026-12-29 08:22:13 UTC";
         }
 
         return dicts;
+    }
+
+    function normalizeSingleSection(val, defaultMode) {
+        if (!val || typeof val !== "object") return null;
+        if (Array.isArray(val.add) || Array.isArray(val.remove) || val.op || val.map || Object.prototype.hasOwnProperty.call(val, "lang")) {
+            return {
+                lang: val.lang ? normalizeLang(val.lang) : null,
+                op: val.op === "replace" ? "replace" : (val.op === "remove" ? "remove" : defaultMode),
+                add: Array.isArray(val.add) ? val.add.map(String).filter(Boolean) : [],
+                remove: Array.isArray(val.remove) ? val.remove.map(String).filter(Boolean) : [],
+                map: (val.map && typeof val.map === "object") ? Object.assign(Object.create(null), val.map) : null
+            };
+        }
+        return { lang: null, op: defaultMode, add: [], remove: [], map: Object.assign(Object.create(null), val) };
     }
 
     function normalizePackSpec(raw, defaultPriority = 50, source = "code") {
@@ -2246,18 +2328,15 @@ var AID_STDIO_TIMESTAMP = "2026-12-29 08:22:13 UTC";
                 const ns = String(rawNs || "").trim().toLowerCase();
                 if (!ns) continue;
                 if (Array.isArray(val)) {
-                    dicts[ns] = { op: mode, add: val.map(String).filter(Boolean), remove: [], map: null };
-                } else if (val && typeof val === "object") {
-                    if (Array.isArray(val.add) || Array.isArray(val.remove) || val.op || val.map) {
-                        dicts[ns] = {
-                            op: val.op === "replace" ? "replace" : (val.op === "remove" ? "remove" : mode),
-                            add: Array.isArray(val.add) ? val.add.map(String).filter(Boolean) : [],
-                            remove: Array.isArray(val.remove) ? val.remove.map(String).filter(Boolean) : [],
-                            map: (val.map && typeof val.map === "object") ? Object.assign(Object.create(null), val.map) : null
-                        };
+                    if (val.length > 0 && typeof val[0] === "object" && val[0] !== null) {
+                        const secs = val.map(v => normalizeSingleSection(v, mode)).filter(Boolean);
+                        if (secs.length) dicts[ns] = secs;
                     } else {
-                        dicts[ns] = { op: mode, add: [], remove: [], map: Object.assign(Object.create(null), val) };
+                        dicts[ns] = [{ lang: null, op: mode, add: val.map(String).filter(Boolean), remove: [], map: null }];
                     }
+                } else if (val && typeof val === "object") {
+                    const sec = normalizeSingleSection(val, mode);
+                    if (sec) dicts[ns] = [sec];
                 }
             }
         }
@@ -2395,49 +2474,53 @@ var AID_STDIO_TIMESTAMP = "2026-12-29 08:22:13 UTC";
         };
 
         for (const pack of matching) {
-            const sec = pack.dicts[key];
-            if (!sec) continue;
-            if (sec.op === "replace") {
-                list.length = 0;
-                seen.clear();
-                for (const k of Object.keys(map)) delete map[k];
-                trace.clear();
-            }
-            if (sec.op !== "remove" && Array.isArray(sec.add)) {
-                for (const rawTerm of sec.add) {
-                    const tok = normToken(rawTerm);
+            const rawSecs = pack.dicts[key];
+            const sections = Array.isArray(rawSecs) ? rawSecs : [rawSecs];
+            for (const sec of sections) {
+                if (!sec) continue;
+                if (!langMatches(sec.lang || pack.lang, activeLang, includeEn)) continue;
+                if (sec.op === "replace") {
+                    list.length = 0;
+                    seen.clear();
+                    for (const k of Object.keys(map)) delete map[k];
+                    trace.clear();
+                }
+                if (sec.op !== "remove" && Array.isArray(sec.add)) {
+                    for (const rawTerm of sec.add) {
+                        const tok = normToken(rawTerm);
+                        if (!tok) continue;
+                        const lKey = tok.toLowerCase();
+                        if (!seen.has(lKey)) {
+                            seen.set(lKey, list.length);
+                            list.push(tok);
+                        }
+                        const hist = trace.get(lKey) || [];
+                        hist.push(`+${pack.id}`);
+                        trace.set(lKey, hist);
+                    }
+                }
+                const removals = sec.op === "remove"
+                    ? [...(sec.add || []), ...(sec.remove || [])]
+                    : (sec.remove || []);
+                for (const rawRem of removals) {
+                    const tok = normToken(rawRem);
                     if (!tok) continue;
                     const lKey = tok.toLowerCase();
-                    if (!seen.has(lKey)) {
-                        seen.set(lKey, list.length);
-                        list.push(tok);
+                    if (seen.has(lKey)) {
+                        seen.delete(lKey);
                     }
                     const hist = trace.get(lKey) || [];
-                    hist.push(`+${pack.id}`);
+                    hist.push(`-${pack.id}`);
                     trace.set(lKey, hist);
+                    if (Object.prototype.hasOwnProperty.call(map, lKey)) {
+                        delete map[lKey];
+                    }
                 }
-            }
-            const removals = sec.op === "remove"
-                ? [...(sec.add || []), ...(sec.remove || [])]
-                : (sec.remove || []);
-            for (const rawRem of removals) {
-                const tok = normToken(rawRem);
-                if (!tok) continue;
-                const lKey = tok.toLowerCase();
-                if (seen.has(lKey)) {
-                    seen.delete(lKey);
-                }
-                const hist = trace.get(lKey) || [];
-                hist.push(`-${pack.id}`);
-                trace.set(lKey, hist);
-                if (Object.prototype.hasOwnProperty.call(map, lKey)) {
-                    delete map[lKey];
-                }
-            }
-            if (sec.map && typeof sec.map === "object") {
-                for (const [mk, mv] of Object.entries(sec.map)) {
-                    const mKey = lowercase ? String(mk).trim().toLowerCase() : String(mk).trim();
-                    if (mKey) map[mKey] = mv;
+                if (sec.map && typeof sec.map === "object") {
+                    for (const [mk, mv] of Object.entries(sec.map)) {
+                        const mKey = lowercase ? String(mk).trim().toLowerCase() : String(mk).trim();
+                        if (mKey) map[mKey] = mv;
+                    }
                 }
             }
         }
@@ -2501,14 +2584,29 @@ var AID_STDIO_TIMESTAMP = "2026-12-29 08:22:13 UTC";
     }
 
     function listPacks(opts = {}) {
-        return collectPacks(opts).map(p => ({
-            id: p.id,
-            version: p.version,
-            lang: p.lang,
-            priority: p.priority,
-            source: p.source,
-            namespaces: Object.keys(p.dicts || {})
-        }));
+        const activeLang = getActiveLang(opts);
+        const includeEn = Boolean(opts.includeEn);
+        const includeAll = Boolean(opts.includeAll);
+        const out = [];
+        for (const p of collectPacks(opts)) {
+            const activeNamespaces = [];
+            for (const [ns, rawSecs] of Object.entries(p.dicts || {})) {
+                const sections = Array.isArray(rawSecs) ? rawSecs : [rawSecs];
+                if (includeAll || sections.some(sec => sec && langMatches(sec.lang || p.lang, activeLang, includeEn))) {
+                    activeNamespaces.push(ns);
+                }
+            }
+            if (!includeAll && activeNamespaces.length === 0) continue;
+            out.push({
+                id: p.id,
+                version: p.version,
+                lang: p.lang,
+                priority: p.priority,
+                source: p.source,
+                namespaces: activeNamespaces
+            });
+        }
+        return out;
     }
 
     function explain(ns, opts = {}) {
@@ -7570,7 +7668,7 @@ description: {1 concise sentence narrative summary}
                 state._aid_boot_toasts ??= {};
                 if (!state._aid_boot_toasts[bootKey]) {
                     state._aid_boot_toasts[bootKey] = true;
-                    aidEmitToast(`[Entity-Cards] Ver.${ecVer} (${ecGit}) loaded`);
+                    aidEmitToast(ecUi("boot_loaded", "[Entity-Cards] Ver.{version} ({git}) loaded", { version: ecVer, git: ecGit }));
                 }
             }
             const ecStdio = globalThis.AIDStdio;
@@ -8192,25 +8290,33 @@ description: {1 concise sentence narrative summary}
 
                     if (percent >= 100) {
                         const doneLabel = isComp
-                            ? (cardTitle ? `Compressed memories for "${cardTitle}" (100%)!` : `Compressed card memories (100%)!`)
-                            : (cardTitle ? `Generated "${cardTitle}"${typeLabel} (100%): Card added to Story Cards!` : `Generated Story Card (100%)!`);
+                            ? (cardTitle
+                                ? ecUi("comp_done", 'Compressed memories for "{title}" (100%)!', { title: cardTitle })
+                                : ecUi("comp_done_generic", "Compressed card memories (100%)!"))
+                            : (cardTitle
+                                ? ecUi("gen_done", 'Generated "{title}"{type} (100%): Card added to Story Cards!', { title: cardTitle, type: typeLabel })
+                                : ecUi("gen_done_generic", "Generated Story Card (100%)!"));
 
                         if (AC.config.progressDisplay === "toast") {
-                            aidEmitToast(aidFormatToast("EC", isComp ? "COMP" : "GEN", cardTitle || "", `[Entity-Cards] ${doneLabel} Ready for your next action.`));
+                            aidEmitToast(aidFormatToast("EC", isComp ? "COMP" : "GEN", cardTitle || "", ecUi("ready_next", "[Entity-Cards] {done} Ready for your next action.", { done: doneLabel })));
                             CODOMAIN.initialize("\n");
                         } else {
                             CODOMAIN.initialize(
-                                getPrecedingNewlines() + `>>> ${doneLabel} You may now take your next action (Do, Say, Story). <<<\n\n`
+                                getPrecedingNewlines() + ecUi("inline_next", ">>> {done} You may now take your next action (Do, Say, Story). <<<", { done: doneLabel }) + "\n\n"
                             );
                         }
                     } else {
-                        const prefix = cardTitle ? `${isComp ? "Compressing" : "Generating"} "${cardTitle}"${typeLabel}: ` : "";
+                        const prefix = cardTitle
+                            ? (isComp
+                                ? ecUi("compressing_prefix", 'Compressing "{title}"{type}: ', { title: cardTitle, type: typeLabel })
+                                : ecUi("generating_prefix", 'Generating "{title}"{type}: ', { title: cardTitle, type: typeLabel }))
+                            : "";
                         if (AC.config.progressDisplay === "toast") {
-                            aidEmitToast(aidFormatToast("EC", "PROG", cardTitle || "", `[Entity-Cards] ${prefix}Progress: ${percent}% (Click Continue)`));
+                            aidEmitToast(aidFormatToast("EC", "PROG", cardTitle || "", ecUi("progress_toast", "[Entity-Cards] {prefix}Progress: {percent}% (Click Continue)", { prefix, percent })));
                             CODOMAIN.initialize("\n");
                         } else {
                             CODOMAIN.initialize(
-                                getPrecedingNewlines() + `>>> ${prefix}please select "continue" (${percent}%) <<<\n\n`
+                                getPrecedingNewlines() + ecUi("progress_inline", '>>> {prefix}please select "continue" ({percent}%) <<<', { prefix, percent }) + "\n\n"
                             );
                         }
                     }
@@ -11073,7 +11179,7 @@ description: {1 concise sentence narrative summary}
                         logEvent(`/${cmdPrefix} version`);
                     }
                     if (cli.flags.help) {
-                        result += `/${cmdPrefix} help -> Entity Cards Commands:\n`
+                        const defaultHelp = `/${cmdPrefix} help -> Entity Cards Commands:\n`
                             + `  /${cmdPrefix.toLowerCase()}                         Trigger card generation for recent titles\n`
                             + `  /${cmdPrefix.toLowerCase()} <Title> [-<type>] [-L <n>] Generate card (*word / (*nick) marks key)\n`
                             + `  /${cmdPrefix.toLowerCase()} <Title> / {Details}     Generate card with custom guidance\n`
@@ -11096,6 +11202,8 @@ description: {1 concise sentence narrative summary}
                             + `Entity Types: -p, --person | -loc, --location | -org, --organization | -t, --thing | -e, --event\n`
                             + `Title Syntax: *word (focus), (*nick) (key-only nickname), Name: Role / Name # Comment (UI label).\n`
                             + `Quotes: Any title enclosed in quotes (e.g. /${cmdPrefix.toLowerCase()} "Info" -org) is protected from flag collisions.\n\n`;
+                        const customHelp = ecUi("help", "");
+                        result += customHelp ? `/${cmdPrefix} help -> ${customHelp}\n\n` : defaultHelp;
                         logEvent(`/${cmdPrefix} help`);
                     }
                 } else if (cli.flags.info) {
@@ -12066,6 +12174,21 @@ description: {1 concise sentence narrative summary}
                 return value; }
             }
         }, 4);
+    }
+    function ecUi(key, fallback, vars) {
+        let tpl = fallback;
+        try {
+            const dict = typeof globalThis !== "undefined" ? globalThis.AIDDict : null;
+            if (dict && typeof dict.getMap === "function") {
+                const sc = (typeof storyCards !== "undefined" && Array.isArray(storyCards)) ? storyCards : [];
+                const map = dict.getMap("ec.ui", { storyCards: sc, lowercase: false });
+                if (map && typeof map[key] === "string" && map[key]) {
+                    tpl = map[key];
+                }
+            }
+        } catch (_) {}
+        if (!vars || typeof tpl !== "string") return tpl;
+        return tpl.replace(/\{([a-z0-9_]+)\}/gi, (m, k) => (Object.prototype.hasOwnProperty.call(vars, k) ? String(vars[k]) : m));
     }
     function aidFormatToast(mod, op, subject, msg) {
         return (msg === undefined || subject === undefined || subject === null || subject === "")
@@ -13283,7 +13406,18 @@ description: {1 concise sentence narrative summary}
             configCards: ["Auto-Cards", "Entity Cards"],
             description: "Autonomous story cards and named entity recognition for characters & lore",
             helpSummary: "Autonomous story cards and lore generation (/ec <title>, /ec --scan, /ec --next)",
-            help: () => "Entity Cards Commands:\n  /ec <Title> [-<type>]       Generate card with optional entity type\n  /ec <Title> / {Details}     Generate card with custom guidance\n  /ec -s, --scan              Inspect ranked detected entity candidates (--check)\n  /ec -n, --next [-<type>]    Generate card for the #1 ranked candidate now\n  /ec --manual | --auto       Set card creation trigger (or --trigger <auto|manual>)\n  /ec -r, --redo <Title>      Regenerate an existing card\n  /ec -R, --redo-all          Regenerate all automatic story cards\n  /ec -a, --abort, cancel     Terminate active card generation\n  /ec -m, --mode <mode>       Switch mode: entity | classic\n  /ec -P, --preset <name>     Switch schema: standard | lite | authoring | custom\n  /ec -i, --info              Display system, script & memory diagnostics\n  /ec -v, --version           Show script build version & git hash\n  /ec -h, --help              Show command help",
+            help: () => {
+                const defaultHelp = "Entity Cards Commands:\n  /ec <Title> [-<type>]       Generate card with optional entity type\n  /ec <Title> / {Details}     Generate card with custom guidance\n  /ec -s, --scan              Inspect ranked detected entity candidates (--check)\n  /ec -n, --next [-<type>]    Generate card for the #1 ranked candidate now\n  /ec --manual | --auto       Set card creation trigger (or --trigger <auto|manual>)\n  /ec -r, --redo <Title>      Regenerate an existing card\n  /ec -R, --redo-all          Regenerate all automatic story cards\n  /ec -a, --abort, cancel     Terminate active card generation\n  /ec -m, --mode <mode>       Switch mode: entity | classic\n  /ec -P, --preset <name>     Switch schema: standard | lite | authoring | custom\n  /ec -i, --info              Display system, script & memory diagnostics\n  /ec -v, --version           Show script build version & git hash\n  /ec -h, --help              Show command help";
+                try {
+                    const dict = typeof globalThis !== "undefined" ? globalThis.AIDDict : null;
+                    if (dict && typeof dict.getMap === "function") {
+                        const sc = (typeof storyCards !== "undefined" && Array.isArray(storyCards)) ? storyCards : [];
+                        const map = dict.getMap("ec.ui", { storyCards: sc, lowercase: false });
+                        if (map && typeof map.help === "string" && map.help) return map.help;
+                    }
+                } catch (_) {}
+                return defaultHelp;
+            },
             diag: () => `EntityCards Ver.${typeof EC_BUILD_VERSION === "string" ? EC_BUILD_VERSION : "3.2.0"} (${typeof EC_BUILD_GIT_HASH === "string" ? EC_BUILD_GIT_HASH : "dev"})`
         };
         (globalThis.AID_MODULES ??= {})["entity-cards"] = _ecm;

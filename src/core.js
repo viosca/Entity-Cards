@@ -4151,7 +4151,7 @@ description: {1 concise sentence narrative summary}
                 state._aid_boot_toasts ??= {};
                 if (!state._aid_boot_toasts[bootKey]) {
                     state._aid_boot_toasts[bootKey] = true;
-                    aidEmitToast(`[Entity-Cards] Ver.${ecVer} (${ecGit}) loaded`);
+                    aidEmitToast(ecUi("boot_loaded", "[Entity-Cards] Ver.{version} ({git}) loaded", { version: ecVer, git: ecGit }));
                 }
             }
             const ecStdio = globalThis.AIDStdio;
@@ -4773,25 +4773,33 @@ description: {1 concise sentence narrative summary}
 
                     if (percent >= 100) {
                         const doneLabel = isComp
-                            ? (cardTitle ? `Compressed memories for "${cardTitle}" (100%)!` : `Compressed card memories (100%)!`)
-                            : (cardTitle ? `Generated "${cardTitle}"${typeLabel} (100%): Card added to Story Cards!` : `Generated Story Card (100%)!`);
+                            ? (cardTitle
+                                ? ecUi("comp_done", 'Compressed memories for "{title}" (100%)!', { title: cardTitle })
+                                : ecUi("comp_done_generic", "Compressed card memories (100%)!"))
+                            : (cardTitle
+                                ? ecUi("gen_done", 'Generated "{title}"{type} (100%): Card added to Story Cards!', { title: cardTitle, type: typeLabel })
+                                : ecUi("gen_done_generic", "Generated Story Card (100%)!"));
 
                         if (AC.config.progressDisplay === "toast") {
-                            aidEmitToast(aidFormatToast("EC", isComp ? "COMP" : "GEN", cardTitle || "", `[Entity-Cards] ${doneLabel} Ready for your next action.`));
+                            aidEmitToast(aidFormatToast("EC", isComp ? "COMP" : "GEN", cardTitle || "", ecUi("ready_next", "[Entity-Cards] {done} Ready for your next action.", { done: doneLabel })));
                             CODOMAIN.initialize("\n");
                         } else {
                             CODOMAIN.initialize(
-                                getPrecedingNewlines() + `>>> ${doneLabel} You may now take your next action (Do, Say, Story). <<<\n\n`
+                                getPrecedingNewlines() + ecUi("inline_next", ">>> {done} You may now take your next action (Do, Say, Story). <<<", { done: doneLabel }) + "\n\n"
                             );
                         }
                     } else {
-                        const prefix = cardTitle ? `${isComp ? "Compressing" : "Generating"} "${cardTitle}"${typeLabel}: ` : "";
+                        const prefix = cardTitle
+                            ? (isComp
+                                ? ecUi("compressing_prefix", 'Compressing "{title}"{type}: ', { title: cardTitle, type: typeLabel })
+                                : ecUi("generating_prefix", 'Generating "{title}"{type}: ', { title: cardTitle, type: typeLabel }))
+                            : "";
                         if (AC.config.progressDisplay === "toast") {
-                            aidEmitToast(aidFormatToast("EC", "PROG", cardTitle || "", `[Entity-Cards] ${prefix}Progress: ${percent}% (Click Continue)`));
+                            aidEmitToast(aidFormatToast("EC", "PROG", cardTitle || "", ecUi("progress_toast", "[Entity-Cards] {prefix}Progress: {percent}% (Click Continue)", { prefix, percent })));
                             CODOMAIN.initialize("\n");
                         } else {
                             CODOMAIN.initialize(
-                                getPrecedingNewlines() + `>>> ${prefix}please select "continue" (${percent}%) <<<\n\n`
+                                getPrecedingNewlines() + ecUi("progress_inline", '>>> {prefix}please select "continue" ({percent}%) <<<', { prefix, percent }) + "\n\n"
                             );
                         }
                     }
@@ -7654,7 +7662,7 @@ description: {1 concise sentence narrative summary}
                         logEvent(`/${cmdPrefix} version`);
                     }
                     if (cli.flags.help) {
-                        result += `/${cmdPrefix} help -> Entity Cards Commands:\n`
+                        const defaultHelp = `/${cmdPrefix} help -> Entity Cards Commands:\n`
                             + `  /${cmdPrefix.toLowerCase()}                         Trigger card generation for recent titles\n`
                             + `  /${cmdPrefix.toLowerCase()} <Title> [-<type>] [-L <n>] Generate card (*word / (*nick) marks key)\n`
                             + `  /${cmdPrefix.toLowerCase()} <Title> / {Details}     Generate card with custom guidance\n`
@@ -7677,6 +7685,8 @@ description: {1 concise sentence narrative summary}
                             + `Entity Types: -p, --person | -loc, --location | -org, --organization | -t, --thing | -e, --event\n`
                             + `Title Syntax: *word (focus), (*nick) (key-only nickname), Name: Role / Name # Comment (UI label).\n`
                             + `Quotes: Any title enclosed in quotes (e.g. /${cmdPrefix.toLowerCase()} "Info" -org) is protected from flag collisions.\n\n`;
+                        const customHelp = ecUi("help", "");
+                        result += customHelp ? `/${cmdPrefix} help -> ${customHelp}\n\n` : defaultHelp;
                         logEvent(`/${cmdPrefix} help`);
                     }
                 } else if (cli.flags.info) {
@@ -8647,6 +8657,21 @@ description: {1 concise sentence narrative summary}
                 return value; }
             }
         }, 4);
+    }
+    function ecUi(key, fallback, vars) {
+        let tpl = fallback;
+        try {
+            const dict = typeof globalThis !== "undefined" ? globalThis.AIDDict : null;
+            if (dict && typeof dict.getMap === "function") {
+                const sc = (typeof storyCards !== "undefined" && Array.isArray(storyCards)) ? storyCards : [];
+                const map = dict.getMap("ec.ui", { storyCards: sc, lowercase: false });
+                if (map && typeof map[key] === "string" && map[key]) {
+                    tpl = map[key];
+                }
+            }
+        } catch (_) {}
+        if (!vars || typeof tpl !== "string") return tpl;
+        return tpl.replace(/\{([a-z0-9_]+)\}/gi, (m, k) => (Object.prototype.hasOwnProperty.call(vars, k) ? String(vars[k]) : m));
     }
     function aidFormatToast(mod, op, subject, msg) {
         return (msg === undefined || subject === undefined || subject === null || subject === "")
@@ -9864,7 +9889,18 @@ description: {1 concise sentence narrative summary}
             configCards: ["Auto-Cards", "Entity Cards"],
             description: "Autonomous story cards and named entity recognition for characters & lore",
             helpSummary: "Autonomous story cards and lore generation (/ec <title>, /ec --scan, /ec --next)",
-            help: () => "Entity Cards Commands:\n  /ec <Title> [-<type>]       Generate card with optional entity type\n  /ec <Title> / {Details}     Generate card with custom guidance\n  /ec -s, --scan              Inspect ranked detected entity candidates (--check)\n  /ec -n, --next [-<type>]    Generate card for the #1 ranked candidate now\n  /ec --manual | --auto       Set card creation trigger (or --trigger <auto|manual>)\n  /ec -r, --redo <Title>      Regenerate an existing card\n  /ec -R, --redo-all          Regenerate all automatic story cards\n  /ec -a, --abort, cancel     Terminate active card generation\n  /ec -m, --mode <mode>       Switch mode: entity | classic\n  /ec -P, --preset <name>     Switch schema: standard | lite | authoring | custom\n  /ec -i, --info              Display system, script & memory diagnostics\n  /ec -v, --version           Show script build version & git hash\n  /ec -h, --help              Show command help",
+            help: () => {
+                const defaultHelp = "Entity Cards Commands:\n  /ec <Title> [-<type>]       Generate card with optional entity type\n  /ec <Title> / {Details}     Generate card with custom guidance\n  /ec -s, --scan              Inspect ranked detected entity candidates (--check)\n  /ec -n, --next [-<type>]    Generate card for the #1 ranked candidate now\n  /ec --manual | --auto       Set card creation trigger (or --trigger <auto|manual>)\n  /ec -r, --redo <Title>      Regenerate an existing card\n  /ec -R, --redo-all          Regenerate all automatic story cards\n  /ec -a, --abort, cancel     Terminate active card generation\n  /ec -m, --mode <mode>       Switch mode: entity | classic\n  /ec -P, --preset <name>     Switch schema: standard | lite | authoring | custom\n  /ec -i, --info              Display system, script & memory diagnostics\n  /ec -v, --version           Show script build version & git hash\n  /ec -h, --help              Show command help";
+                try {
+                    const dict = typeof globalThis !== "undefined" ? globalThis.AIDDict : null;
+                    if (dict && typeof dict.getMap === "function") {
+                        const sc = (typeof storyCards !== "undefined" && Array.isArray(storyCards)) ? storyCards : [];
+                        const map = dict.getMap("ec.ui", { storyCards: sc, lowercase: false });
+                        if (map && typeof map.help === "string" && map.help) return map.help;
+                    }
+                } catch (_) {}
+                return defaultHelp;
+            },
             diag: () => `EntityCards Ver.${typeof EC_BUILD_VERSION === "string" ? EC_BUILD_VERSION : "3.2.0"} (${typeof EC_BUILD_GIT_HASH === "string" ? EC_BUILD_GIT_HASH : "dev"})`
         };
         (globalThis.AID_MODULES ??= {})["entity-cards"] = _ecm;
