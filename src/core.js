@@ -558,6 +558,9 @@ function AutoCards(inHook, inText, inStop) {
     // [*EC] Progress display mode during card generation: "story" (default, in adventure stream) or "toast" (state.message overlay banner)
     let DEFAULT_EC_PROGRESS_DISPLAY = "story"
 
+    // [*EC] Language of generated/compressed Story Card values: "auto" (match active Loca-LoLa/AIDDict language) or "english"
+    let DEFAULT_EC_CARD_VALUE_LANGUAGE = "auto"
+
     // [*EC] Preset dictionaries for Entity Cards prompts
     const EC_PRESETS = {
         standard: `-----
@@ -993,6 +996,7 @@ description: {1 concise sentence narrative summary}
         scan:    { short: "s", aliases: ["check", "candidates", "list"], type: "boolean" },
         next:    { short: "n", aliases: ["generate-next"], type: "boolean" },
         trigger: { aliases: ["card-trigger"], type: "string", enum: ["auto", "manual"] },
+        cardLang: { aliases: ["card-lang", "card-language"], type: "string", enum: ["auto", "english", "en"] },
         playerCards: { aliases: ["player-cards"], type: "string", enum: ["readonly", "memories-only", "full"] },
         manual:  { type: "boolean" },
         auto:    { type: "boolean" },
@@ -1746,7 +1750,7 @@ description: {1 concise sentence narrative summary}
                 "operatingMode", "ECContextHeader", "autoTypeCards", "trimPhraseFragStory", "trimDelimiterFragStory", "stripAsterisksStory", "prettifyEmDashesStory", "normalizeWhitespaceStory",
                 "SCContainerize", "SCContainerOpen", "SCContainerClose", "SCContainerAIBeginSentinel", "SCContainerAIEndSentinel",
                 "showDebugData", "showDebugDataSCRawAIEntry", "showDebugDataSCRawAIMemory", "generationPrompt", "compressionPrompt", "defaultCardType",
-                "ECPreset", "ECAutoPreset", "manualBypassTitleFilters", "filterCommonEntities", "cleanPromptOnCardGen", "progressDisplay", "cardCreationTrigger"
+                "ECPreset", "ECAutoPreset", "manualBypassTitleFilters", "filterCommonEntities", "cleanPromptOnCardGen", "progressDisplay", "cardCreationTrigger", "cardValueLanguage"
             ],
             signal: [
                 "emergencyHalt", "forceToggle", "overrideBans", "swapControlCards", "recheckRetryOrErase", "maxChars", "outputReplacement", "upstreamError"
@@ -2689,6 +2693,14 @@ description: {1 concise sentence narrative summary}
                         notify(reqTrig === "manual"
                             ? "Card creation trigger set to: manual (use /ec --scan and /ec --next)"
                             : "Card creation trigger set to: auto");
+                    }
+                }
+                if (typeof settings.cardvaluelanguage === "string") {
+                    const rawCl = settings.cardvaluelanguage.toLowerCase().trim();
+                    const reqCl = (rawCl === "en" || rawCl === "english") ? "english" : (rawCl === "auto" ? "auto" : "");
+                    if (reqCl && reqCl !== AC.config.cardValueLanguage) {
+                        AC.config.cardValueLanguage = reqCl;
+                        notify("Card value language set to: " + reqCl);
                     }
                 }
                 if (typeof settings.playercardmode === "string") {
@@ -4034,7 +4046,10 @@ description: {1 concise sentence narrative summary}
                         return buildMemoryConstruct();
                     })();
                     // Fill all %{title} placeholders
-                    const precursorPrompt = insertTitle(AC.config.compressionPrompt, AC.compression.vanityTitle).trim();
+                    const precursorPrompt = appendCardLanguageDirective(
+                        insertTitle(AC.config.compressionPrompt, AC.compression.vanityTitle).trim(),
+                        false
+                    );
                     const memoryPlaceholderPattern = /(?:[%\$]+\s*|[%\$]*){+\s*memor(y|ies)\s*}+/gi;
                     if (memoryPlaceholderPattern.test(precursorPrompt)) {
                         // Fill all %{memory} placeholders with a selection of pending old memories
@@ -5811,6 +5826,7 @@ description: {1 concise sentence narrative summary}
                     if (request.entityType) {
                         prompt = getSingleTypePrompt(prompt, request.entityType);
                     }
+                    prompt = appendCardLanguageDirective(prompt, Boolean(AC.config.rawAIPromptMode));
 
                     if (AC.config.SCContainerize) {
                         if (AC.config.SCContainerAIBeginSentinel) {
@@ -6479,6 +6495,7 @@ description: {1 concise sentence narrative summary}
             // Operating mode: "entity" (Entity Cards) or "classic" (Classic Auto-Cards)
             operatingMode: mode,
             // Card creation trigger: "auto" (spontaneous after cooldown) or "manual" (only /ec --next or /ec <Title>)
+            cardValueLanguage: check(DEFAULT_EC_CARD_VALUE_LANGUAGE, "auto", "string"),
             cardCreationTrigger: (typeof DEFAULT_CARD_CREATION_TRIGGER === "string" && /^manual$/i.test(DEFAULT_CARD_CREATION_TRIGGER.trim())) ? "manual" : "auto",
             playerCardMode: "readonly",
             // Header to replace "World Lore:" in context
@@ -6981,6 +6998,7 @@ description: {1 concise sentence narrative summary}
             "> Enable Auto-Cards: " + AC.config.doAC,
             "> Operating Mode: " + (isEntity ? "Entity Cards" : "Classic Auto-Cards"),
             "> Card creation trigger: " + AC.config.cardCreationTrigger,
+            "> Card value language: " + (AC.config.cardValueLanguage || "auto"),
             "> Player card mode: " + (AC.config.playerCardMode || "readonly"),
             "> Show detailed guide: false",
             "> Delete all automatic story cards: false",
@@ -7641,7 +7659,7 @@ description: {1 concise sentence narrative summary}
                 logEvent(`/${cmdPrefix}`);
             } else {
                 const cli = parseCommandLine(requestTitle);
-                if (cli.flags.version || cli.flags.help || cli.flags.info || cli.flags.abort || cli.flags.scan || cli.flags.manual || cli.flags.auto || cli.flags.piggyback !== undefined || cli.flags.skipPe !== undefined || cli.flags.ooc !== undefined || cli.flags.trigger !== undefined || cli.flags.playerCards !== undefined || cli.flags.mode !== undefined || cli.flags.preset !== undefined || cli.flags.header !== undefined || cli.flags.redoAll || cli.flags.convertAll || (cli.flags.convert && cli.flags.all) || cli.flags.keys || (!cli.title && (cli.flags.entityType || cli.flags.redo || cli.flags.convert))) {
+                if (cli.flags.version || cli.flags.help || cli.flags.info || cli.flags.abort || cli.flags.scan || cli.flags.manual || cli.flags.auto || cli.flags.piggyback !== undefined || cli.flags.skipPe !== undefined || cli.flags.ooc !== undefined || cli.flags.trigger !== undefined || cli.flags.cardLang !== undefined || cli.flags.playerCards !== undefined || cli.flags.mode !== undefined || cli.flags.preset !== undefined || cli.flags.header !== undefined || cli.flags.redoAll || cli.flags.convertAll || (cli.flags.convert && cli.flags.all) || cli.flags.keys || (!cli.title && (cli.flags.entityType || cli.flags.redo || cli.flags.convert))) {
                     isGetoptCommand = true;
                 } else if (!cli.flags.next) {
                     isCardGenCommand = true;
@@ -7679,6 +7697,7 @@ description: {1 concise sentence narrative summary}
                             + `  /${cmdPrefix.toLowerCase()} -m, --mode <mode>       Switch mode: entity | classic\n`
                             + `  /${cmdPrefix.toLowerCase()} -P, --preset <name>     Switch schema: standard | lite | authoring | custom\n`
                             + `  /${cmdPrefix.toLowerCase()} --header <text>         Set context header (e.g. --header "Codex Entities:")\n`
+                            + `  /${cmdPrefix.toLowerCase()} --card-lang <auto|en>   Set generated card value language (auto | english)\n`
                             + `  /${cmdPrefix.toLowerCase()} -i, --info              Display system, script & memory diagnostics\n`
                             + `  /${cmdPrefix.toLowerCase()} -v, --version           Show script build version & git hash\n`
                             + `  /${cmdPrefix.toLowerCase()} -h, --help              Show this command help\n\n`
@@ -7748,6 +7767,7 @@ description: {1 concise sentence narrative summary}
                         + `  - Active Globals:   ${globalsList}\n`
                         + `• Engine State:\n`
                         + `  - Status: ${AC.config.doAC ? "Enabled" : "Disabled"} | Trigger: ${AC.config.cardCreationTrigger} | Mode: ${AC.config.operatingMode}\n`
+                        + `  - Card Value Language: ${AC.config.cardValueLanguage || "auto"}\n`
                         + `  - Preset: ${AC.config.ECPreset} | Header: "${AC.config.ECContextHeader}"\n`
                         + `  - Cooldown: ${cooldownCur}/${cooldownMax} | Pending: ${AC.generation.pending.length} | Queued Candidates: ${AC.database.titles.candidates.length} | Updates: ${updatesVal}\n`
                         + `  - Title Bypass: ${bypassVal} | Filter Common: ${filterVal}\n`
@@ -7896,11 +7916,27 @@ description: {1 concise sentence narrative summary}
                         if (cfgCard) {
                             cfgCard.entry = getConfigureCardEntry();
                         }
-                        result += `/${cmdPrefix} trigger -> Card creation trigger set to: ${reqTrig}\n\n`;
+                        result += `/${cmdPrefix} trigger -> ` + ecUi("cmd_trigger_set", "Card creation trigger set to: {trigger}", { trigger: reqTrig }) + `\n\n`;
                         logEvent(`/${cmdPrefix} trigger: ${reqTrig}`);
                     } else {
                         result += `/${cmdPrefix} trigger -> Unknown trigger "${cli.flags.trigger}". Valid values: auto, manual\n\n`;
                         logEvent(`/${cmdPrefix} trigger: invalid "${cli.flags.trigger}"`);
+                    }
+                } else if (cli.flags.cardLang !== undefined) {
+                    const rawCl = String(cli.flags.cardLang || "").toLowerCase().trim();
+                    const reqCl = (rawCl === "en" || rawCl === "english") ? "english" : (rawCl === "auto" ? "auto" : "");
+                    if (reqCl) {
+                        AC.config.cardValueLanguage = reqCl;
+                        const masterTemplate = getConfigureCardTemplate();
+                        const cfgCard = Internal.getCard(c => c && matchesSysCard(c, masterTemplate));
+                        if (cfgCard) {
+                            cfgCard.entry = getConfigureCardEntry();
+                        }
+                        result += `/${cmdPrefix} card-lang -> ` + ecUi("cmd_card_lang_set", "Card value language set to: {lang}", { lang: reqCl }) + `\n\n`;
+                        logEvent(`/${cmdPrefix} card-lang: ${reqCl}`);
+                    } else {
+                        result += `/${cmdPrefix} card-lang -> Unknown value "${cli.flags.cardLang}". Valid values: auto, english\n\n`;
+                        logEvent(`/${cmdPrefix} card-lang: invalid "${cli.flags.cardLang}"`);
                     }
                 } else if (cli.flags.playerCards !== undefined) {
                     const reqPcm = String(cli.flags.playerCards || "").toLowerCase().trim();
@@ -7921,7 +7957,7 @@ description: {1 concise sentence narrative summary}
                     const requestedMode = (cli.flags.mode === "ec" ? "entity" : (cli.flags.mode === "ac" ? "classic" : cli.flags.mode));
                     if (requestedMode === "entity" || requestedMode === "classic") {
                         applyModeSwitch(requestedMode);
-                        result += `/${cmdPrefix} mode -> Switched to ` + (requestedMode === "entity" ? "Entity Cards" : "Classic Auto-Cards") + "\n\n";
+                        result += `/${cmdPrefix} mode -> ` + ecUi("cmd_mode_set", "Switched to {mode}", { mode: requestedMode === "entity" ? "Entity Cards" : "Classic Auto-Cards" }) + "\n\n";
                         logEvent(`/${cmdPrefix} mode: ` + requestedMode);
                     } else {
                         result += `/${cmdPrefix} mode -> Unknown mode "${cli.flags.mode}". Valid modes: entity, classic\n\n`;
@@ -7946,7 +7982,7 @@ description: {1 concise sentence narrative summary}
                             ecCard.entry = getECConfigureCardEntry();
                             ecCard.description = getECConfigureCardDescription();
                         }
-                        result += `/${cmdPrefix} preset -> Set to ` + (AC.config.ECPreset[0].toUpperCase() + AC.config.ECPreset.slice(1)) + "\n\n";
+                        result += `/${cmdPrefix} preset -> ` + ecUi("cmd_preset_set", "Set to {preset}", { preset: AC.config.ECPreset[0].toUpperCase() + AC.config.ECPreset.slice(1) }) + "\n\n";
                         logEvent(`/${cmdPrefix} preset: ` + reqPreset);
                     } else {
                         result += `/${cmdPrefix} preset -> Unknown preset "${cli.flags.preset}". Valid presets: standard, lite, authoring, custom, auto\n\n`;
@@ -8102,13 +8138,13 @@ description: {1 concise sentence narrative summary}
                         if (cscp && typeof cscp.clearTask === "function") {
                             try { cscp.clearTask(slotUid, "entity-cards"); } catch (_) {}
                         }
-                        result += `/${cmdPrefix} abort -> Card generation for "${targetTitle}" was aborted.\n\n`;
+                        result += `/${cmdPrefix} abort -> ` + ecUi("cmd_abort_done", 'Card generation for "{title}" was aborted.', { title: targetTitle }) + `\n\n`;
                         logEvent(`/${cmdPrefix} abort: "${targetTitle}"`);
                     } else if (AC.generation.lastConstructed?.title) {
                         result += `/${cmdPrefix} abort -> Card generation for "${AC.generation.lastConstructed.title}" already completed (100%) and was added to your Story Cards. To remove it, delete it from your Story Cards list.\n\n`;
                         logEvent(`/${cmdPrefix} abort: already completed "${AC.generation.lastConstructed.title}"`);
                     } else {
-                        result += `/${cmdPrefix} abort -> No card generation or compression is currently in progress.\n\n`;
+                        result += `/${cmdPrefix} abort -> ` + ecUi("cmd_abort_idle", "No card generation or compression is currently in progress.") + `\n\n`;
                         logEvent(`/${cmdPrefix} abort: idle`);
                     }
                 } else {
@@ -8657,6 +8693,29 @@ description: {1 concise sentence narrative summary}
                 return value; }
             }
         }, 4);
+    }
+    function appendCardLanguageDirective(promptStr, isYaml) {
+        if ((AC.config.cardValueLanguage || "auto") !== "auto") return promptStr;
+        let activeLang = "en";
+        try {
+            const dict = typeof globalThis !== "undefined" ? globalThis.AIDDict : null;
+            if (dict && typeof dict.getActiveLang === "function") {
+                const sc = (typeof storyCards !== "undefined" && Array.isArray(storyCards)) ? storyCards : [];
+                activeLang = dict.getActiveLang({ storyCards: sc }) || "en";
+            }
+        } catch (_) {}
+        if (!activeLang || activeLang === "en" || activeLang === "*") return promptStr;
+        const endSentinel = AC.config.SCContainerAIEndSentinel || "ENTITY_END";
+        const directive = isYaml
+            ? `// Language directive: Keep all YAML field keys and ${endSentinel} strictly in English, but write all field values/descriptions in the story's language (lang: ${activeLang}).`
+            : `// Language directive: Write the story card text/summary in the story's language (lang: ${activeLang}).`;
+        if (/\n\]\s*\n<\/SYSTEM>/.test(promptStr)) {
+            return promptStr.replace(/\n\]\s*\n<\/SYSTEM>/, `\n${directive}\n]\n</SYSTEM>`);
+        }
+        if (/<\/SYSTEM>/.test(promptStr)) {
+            return promptStr.replace(/<\/SYSTEM>/, `${directive}\n</SYSTEM>`);
+        }
+        return `${promptStr}\n${directive}`;
     }
     function ecUi(key, fallback, vars) {
         let tpl = fallback;
