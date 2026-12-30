@@ -6,10 +6,10 @@
 //
 //                             USE THIS VERSION
 //
-//                        Entity Cards (Ver.3_2_0)
+//                        Entity Cards (Ver.3_3_0)
 //
-//   Build Generation: 2026-12-30 03:36:47 UTC
-//   Git Commit:       ae2e949
+//   Build Generation: 2026-12-30 05:10:20 UTC
+//   Git Commit:       37edb8e
 //   Submodules:       AID-Getopt: 14635c6
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2026-12-30 03:36:47 UTC
+- Build Generation: 2026-12-30 05:10:20 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -38,9 +38,9 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 - Selectable operating mode: "entity" (Entity Cards) or "classic" (Classic Auto-Cards)
 */
 
-var EC_BUILD_VERSION = "3.2.0";
-var EC_BUILD_TIMESTAMP = "2026-12-30 03:36:47 UTC";
-var EC_BUILD_GIT_HASH = "ae2e949";
+var EC_BUILD_VERSION = "3.3.0";
+var EC_BUILD_TIMESTAMP = "2026-12-30 05:10:20 UTC";
+var EC_BUILD_GIT_HASH = "37edb8e";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -1479,9 +1479,9 @@ registerECInteropAdapter({
 // ============================================================================
 // BEGIN BUNDLED AID-STDIO
 // ============================================================================
-var AID_STDIO_VERSION = "1.1.0";
-var AID_STDIO_GIT_HASH = "e341208";
-var AID_STDIO_TIMESTAMP = "2026-12-30 02:06:45 UTC";
+var AID_STDIO_VERSION = "1.2.0";
+var AID_STDIO_GIT_HASH = "f9dac6c";
+var AID_STDIO_TIMESTAMP = "2026-12-30 05:09:57 UTC";
 
 /**
  * AID-MP — Multiplayer Roster Discovery & Target Resolution for AI Dungeon

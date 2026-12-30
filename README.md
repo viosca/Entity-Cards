@@ -47,9 +47,10 @@ You can switch between **Entity Cards** mode and **Classic Auto-Cards** mode at 
 * **Story Card Encapsulation / Containers:** Optional `{ Entity: ... }` boundary wrappers with `ENTITY_BEGIN` and `ENTITY_END` sentinels to keep story card formatting clean and contained.
 * **Dynamic Context Header:** Automatically replaces `"World Lore:"` with a customizable header (default `"Named Entities (NER):"`) during context building, without needing manual edits to your `Context` script tab.
 * **Dual Script & Command Aliases:** Call either `EntityCards(...)` or `AutoCards(...)` in your scenario scripts, and use either `/ec` or `/ac` in-game commands.
-* **Modular Dictionary Packs (`SysDict` & `AIDDict`):** Word lists (`common.venues`, `common.abbreviations`, `common.pe_headings`, `ec.minor_words`, `ec.peerage`, `ec.banned_entities`, `ec.type_aliases`) resolve lazily from the built-in `core-en` baseline plus any plaintext `type: "SysDict"` Story Cards (with empty `keys` so zero tokens leak to the LLM). Packs support `+` (add), `-` (remove/un-ban from `ec.banned_entities` while preserving explicit `Configure` card bans), `mode: replace`, and automatic `lang` switching when paired with `Loca-LoLa`. (`Words.undesirables` remains internal.)
+* **Modular Dictionary Packs (`SysDict` & `AIDDict`):** Word lists (`common.venues`, `common.abbreviations`, `common.pe_headings`, `ec.minor_words`, `ec.peerage`, `ec.banned_entities`, `ec.type_aliases`) resolve lazily from the built-in `core-en` baseline plus any plaintext `type: "SysDict"` Story Cards (with empty `keys` so zero tokens leak to the LLM). Packs support `+` (add), `-` (remove/un-ban from `ec.banned_entities` while preserving explicit `Configure` card bans), `mode: replace`, per-section `[lang]` filtering, and automatic `lang` switching when paired with `Loca-LoLa`. (`Words.undesirables` remains internal.)
+* **Multilingual Card Output (`cardValueLanguage`) & UI Hooks (`ec.ui`):** When paired with `Loca-LoLa`, `cardValueLanguage: "auto"` (default; toggle via `/ec --card-lang <auto|english>`) keeps all YAML keys and `ENTITY_END` strictly in English while writing card values/descriptions in the story's language. Gameplay progress/completion notices and common `/ec` confirmations resolve via `ec.ui` with English fallbacks (`ec.ui.help` hook reserved).
 
-> 🧭 **Multi-Slot Architecture:** Running multiple scripts in your adventure? See the [Dynamic Slot Management & Graceful Degradation Guide](docs/DYNAMIC_SLOT_MANAGEMENT_GUIDE.md) for how slots coordinate, self-heal, and gracefully handle being toggled on or off.
+> 🧭 **Multi-Slot Architecture:** Running multiple scripts in your adventure? See the [Entity Ecosystem Guide](https://github.com/viosca/aid-modules/blob/main/docs/ENTITY_ECOSYSTEM_GUIDE.md) and the [Dynamic Slot Management & Graceful Degradation Guide](docs/DYNAMIC_SLOT_MANAGEMENT_GUIDE.md) for how slots coordinate, self-heal, and gracefully handle being toggled on or off.
 
 ---
 
@@ -191,13 +192,17 @@ Dedicated to Named Entity Recognition and prompt customization:
 
 * **Solo (Entity Cards only):** Load **Entity Cards (`05_w3s9zrrvt`)** by itself. `aid-getopt` (`v1.2.1`) and `loadCSCP()` are bundled directly inside [`src/library.js`](src/library.js), so zero companion slots are required.
 * **Multi-Slot Stack (with Inner Entity or other CSCP scripts):**
-  * **Slot 1:** `AID-Modules` (`jHwEbn7_bYGC`, `v1.3.1`)
-  * **Slots 2 & 3 (either order):** `Entity Cards` (`05_w3s9zrrvt`, `v3.2.0`) + `Inner Entity (Minds)` (`bL_qS9DsI5wI`, `v3.2.1`)
+  * **Slot 1:** `AID-Modules` (`jHwEbn7_bYGC`, `v1.3.2`)
+  * **Slots 2 & 3 (either order):** `Entity Cards` (`05_w3s9zrrvt`, `v3.3.0`) + `Inner Entity (Minds)` (`bL_qS9DsI5wI`, `v3.3.0`)
+  * **Slot 4 (Last, optional):** `Loca-LoLa` (`v1.1.0`) — for multilingual adventures & auto-seeded regional locale packs
 * **No `AID-Getopt` slot required:** `AID-Getopt` is now a developer library only and does not need to be added to your adventure or scenario Script Manager.
 
 ---
 
 ## Scenario Script Installation Guide
+
+<details>
+<summary>Manual Installation (For Scenario Creators — Copy-Paste Script Tabs)</summary>
 
 1. Open the [AI Dungeon website](https://aidungeon.com/) on PC (or view as desktop if mobile-only).
 2. [Create a new scenario](https://help.aidungeon.com/faq/what-are-scenarios) or edit one of your existing scenarios.
@@ -251,6 +256,8 @@ modifier(text);
 4. Click the yellow **SAVE** button in the top right corner.
 
 *(Note: `AutoCards(...)` also works identically if your scenario already has Auto-Cards installed—you only need to update the `Library` tab!)*
+
+</details>
 
 ---
 
