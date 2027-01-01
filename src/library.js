@@ -8,8 +8,8 @@
 //
 //                        Entity Cards (Ver.3_3_0)
 //
-//   Build Generation: 2027-01-01 09:29:21 UTC
-//   Git Commit:       57ac347
+//   Build Generation: 2027-01-01 11:43:40 UTC
+//   Git Commit:       a0ad6a5
 //   Submodules:       AID-Getopt: 14635c6
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2027-01-01 09:29:21 UTC
+- Build Generation: 2027-01-01 11:43:40 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -39,8 +39,8 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 */
 
 var EC_BUILD_VERSION = "3.3.0";
-var EC_BUILD_TIMESTAMP = "2027-01-01 09:29:21 UTC";
-var EC_BUILD_GIT_HASH = "57ac347";
+var EC_BUILD_TIMESTAMP = "2027-01-01 11:43:40 UTC";
+var EC_BUILD_GIT_HASH = "a0ad6a5";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -1480,8 +1480,8 @@ registerECInteropAdapter({
 // BEGIN BUNDLED AID-STDIO
 // ============================================================================
 var AID_STDIO_VERSION = "1.2.0";
-var AID_STDIO_GIT_HASH = "800de29";
-var AID_STDIO_TIMESTAMP = "2026-12-30 21:00:54 UTC";
+var AID_STDIO_GIT_HASH = "cc17338";
+var AID_STDIO_TIMESTAMP = "2027-01-01 11:40:35 UTC";
 
 /**
  * AID-MP — Multiplayer Roster Discovery & Target Resolution for AI Dungeon
@@ -3617,7 +3617,20 @@ var AID_STDIO_TIMESTAMP = "2026-12-30 21:00:54 UTC";
 
     function beginModuleInput(modId, rawInput, env = {}) {
         const st = env.state || (typeof state === "object" ? state : null);
-        if (st && st._aid_fd) delete st._aid_fd;
+        const turnNum = env.info && Number.isInteger(env.info.actionCount) ? env.info.actionCount : -1;
+        if (st && st._aid_fd) {
+            const sameTurnClaimed = Boolean(
+                st._aid_fd.ownerMod &&
+                st._aid_fd.ownerMod !== modId &&
+                st._aid_fd.flushed &&
+                !st._aid_fd.flushed.context &&
+                !st._aid_fd.flushed.output &&
+                (turnNum < 0 || st._aid_fd.turn === turnNum)
+            );
+            if (!sameTurnClaimed) {
+                delete st._aid_fd;
+            }
+        }
 
         const roster = AIDMp ? AIDMp.discoverRoster({ info: env.info, storyCards: env.storyCards }) : { players: [], aliasToCanon: {}, groups: {}, isMultiplayer: false };
         const cscp = env.cscp || (typeof globalThis !== "undefined" ? globalThis.AID_CSCP : null);
