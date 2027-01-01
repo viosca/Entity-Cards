@@ -1353,11 +1353,19 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     const acCfg = sandbox.storyCards.find(c => c.type === "SysConfig" && c.title.startsWith("Auto-Cards"));
     assert(acCfg, "Expected Auto-Cards SysConfig card");
 
-    // 1. Enable EC via /ec (starts [OFF] on Turn 1), then verify {updates: false} card does NOT compress
-    //    AND does NOT starve downstream {updates: true} card "Garrick"
-    callHook("input", "/ec");
-    callHook("output", "");
-    assert.strictEqual(sandbox.state.AutoCards.config.doAC, true, "Expected EC enabled after /ec");
+    // 1. Bare /ec reports status without toggling; --disable / --enable / --off / --on control state explicitly
+    const bareOn = callHook("input", "/ec") + "\n" + callHook("output", "");
+    assert(bareOn.includes("Status: Enabled [ON]"), `Expected bare /ec status [ON], got: ${bareOn}`);
+    assert.strictEqual(sandbox.state.AutoCards.config.doAC, true, "Bare /ec must NOT toggle EC OFF");
+    const offCliOut = callHook("input", "/ec --disable") + "\n" + callHook("output", "");
+    assert(offCliOut.includes("Entity-Cards is now [OFF]"), `Expected /ec --disable confirmation, got: ${offCliOut}`);
+    assert.strictEqual(sandbox.state.AutoCards.config.doAC, false, "Expected EC disabled after /ec --disable");
+    const bareOff = callHook("input", "/ec") + "\n" + callHook("output", "");
+    assert(bareOff.includes("Status: Disabled [OFF]"), `Expected bare /ec status [OFF], got: ${bareOff}`);
+    assert.strictEqual(sandbox.state.AutoCards.config.doAC, false, "Bare /ec must NOT toggle EC ON");
+    const onOut = callHook("input", "/ec --enable") + "\n" + callHook("output", "");
+    assert(onOut.includes("Entity-Cards is now [ON]"), `Expected /ec --enable confirmation, got: ${onOut}`);
+    assert.strictEqual(sandbox.state.AutoCards.config.doAC, true, "Expected EC enabled after /ec --enable");
     const frozenNotes = "{updates: false, limit: 1750}\n- " + "Old memory detail about the harbor warehouse. ".repeat(50).trim();
     sandbox.storyCards.push({
         type: "Location",

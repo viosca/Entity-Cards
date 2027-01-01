@@ -56,7 +56,7 @@ function bootEC(storyCards = [], opts = {}) {
     const { sandbox, state } = bootEC(cards, { characters: [{ name: "Sam" }], actionCount: 5 });
 
     // Enable EC
-    sandbox.AutoCards("input", "/ec");
+    sandbox.AutoCards("input", "/ec --on");
     sandbox.AutoCards("output", "");
 
     // Trigger context: Sam is readonly at index 0 -> must be skipped via continue; so Elena at index 1 still gets compression!

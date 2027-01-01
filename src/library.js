@@ -8,8 +8,8 @@
 //
 //                        Entity Cards (Ver.3_3_0)
 //
-//   Build Generation: 2027-01-01 00:56:50 UTC
-//   Git Commit:       f700cbf
+//   Build Generation: 2027-01-01 09:29:21 UTC
+//   Git Commit:       57ac347
 //   Submodules:       AID-Getopt: 14635c6
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2027-01-01 00:56:50 UTC
+- Build Generation: 2027-01-01 09:29:21 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -39,8 +39,8 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 */
 
 var EC_BUILD_VERSION = "3.3.0";
-var EC_BUILD_TIMESTAMP = "2027-01-01 00:56:50 UTC";
-var EC_BUILD_GIT_HASH = "f700cbf";
+var EC_BUILD_TIMESTAMP = "2027-01-01 09:29:21 UTC";
+var EC_BUILD_GIT_HASH = "57ac347";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -4697,6 +4697,8 @@ description: {1 concise sentence narrative summary}
         version: { short: "v", type: "boolean" },
         help:    { short: "h", aliases: ["?"], type: "boolean" },
         info:    { short: "i", aliases: ["diag", "diagnostics", "debug", "sysinfo", "you"], type: "boolean" },
+        on:      { aliases: ["enable"], type: "boolean" },
+        off:     { aliases: ["disable"], type: "boolean" },
         abort:   { short: "a", aliases: ["cancel", "stop"], type: "boolean" },
         scan:    { short: "s", aliases: ["check", "candidates", "list"], type: "boolean" },
         next:    { short: "n", aliases: ["generate-next"], type: "boolean" },
@@ -11444,14 +11446,14 @@ description: {1 concise sentence narrative summary}
                 .filter(requestArg => (requestArg !== ""))
             );
             if (!requestTitle) {
-                // Request with no args
-                isCardGenCommand = true;
-                AC.generation.cooldown = 0;
-                result += `/${cmdPrefix} -> Card generation triggered!\n\n`;
-                logEvent(`/${cmdPrefix}`);
+                // Bare /ec shows safe status summary (no blind ON/OFF toggle)
+                isGetoptCommand = true;
+                const statusLabel = AC.config.doAC ? "Enabled [ON]" : "Disabled [OFF]";
+                result += `/${cmdPrefix} -> Status: ${statusLabel} | Mode: ${AC.config.operatingMode} | Trigger: ${AC.config.cardCreationTrigger}. Use /${cmdPrefix.toLowerCase()} --on, --off, or -h for help.\n\n`;
+                logEvent(`/${cmdPrefix} status`);
             } else {
                 const cli = parseCommandLine(requestTitle);
-                if (cli.flags.version || cli.flags.help || cli.flags.info || cli.flags.abort || cli.flags.scan || cli.flags.manual || cli.flags.auto || cli.flags.piggyback !== undefined || cli.flags.skipPe !== undefined || cli.flags.ooc !== undefined || cli.flags.trigger !== undefined || cli.flags.cardLang !== undefined || cli.flags.playerCards !== undefined || cli.flags.mode !== undefined || cli.flags.preset !== undefined || cli.flags.header !== undefined || cli.flags.redoAll || cli.flags.convertAll || (cli.flags.convert && cli.flags.all) || cli.flags.keys || (!cli.title && (cli.flags.entityType || cli.flags.redo || cli.flags.convert))) {
+                if (cli.flags.version || cli.flags.help || cli.flags.info || cli.flags.on || cli.flags.off || cli.flags.abort || cli.flags.scan || cli.flags.manual || cli.flags.auto || cli.flags.piggyback !== undefined || cli.flags.skipPe !== undefined || cli.flags.ooc !== undefined || cli.flags.trigger !== undefined || cli.flags.cardLang !== undefined || cli.flags.playerCards !== undefined || cli.flags.mode !== undefined || cli.flags.preset !== undefined || cli.flags.header !== undefined || cli.flags.redoAll || cli.flags.convertAll || (cli.flags.convert && cli.flags.all) || cli.flags.keys || (!cli.title && (cli.flags.entityType || cli.flags.redo || cli.flags.convert))) {
                     isGetoptCommand = true;
                 } else if (!cli.flags.next) {
                     isCardGenCommand = true;
@@ -11473,7 +11475,9 @@ description: {1 concise sentence narrative summary}
                     }
                     if (cli.flags.help) {
                         const defaultHelp = `/${cmdPrefix} help -> Entity Cards Commands:\n`
-                            + `  /${cmdPrefix.toLowerCase()}                         Trigger card generation for recent titles\n`
+                            + `  /${cmdPrefix.toLowerCase()}                         Show current status (use --on / --off to toggle)\n`
+                            + `  /${cmdPrefix.toLowerCase()} --on, --enable          Enable Entity-Cards / Auto-Cards\n`
+                            + `  /${cmdPrefix.toLowerCase()} --off, --disable        Disable Entity-Cards (aborts active compression)\n`
                             + `  /${cmdPrefix.toLowerCase()} <Title> [-<type>] [-L <n>] Generate card (*word / (*nick) marks key)\n`
                             + `  /${cmdPrefix.toLowerCase()} <Title> / {Details}     Generate card with custom guidance\n`
                             + `  /${cmdPrefix.toLowerCase()} -s, --scan              Inspect ranked detected entity candidates (--check)\n`
@@ -11500,6 +11504,32 @@ description: {1 concise sentence narrative summary}
                         result += customHelp ? `/${cmdPrefix} help -> ${customHelp}\n\n` : defaultHelp;
                         logEvent(`/${cmdPrefix} help`);
                     }
+                } else if (cli.flags.on || cli.flags.off) {
+                    const enable = Boolean(cli.flags.on && !cli.flags.off);
+                    AC.config.doAC = enable;
+                    AC.signal.forceToggle = null;
+                    if (!enable) {
+                        deactivateOCTaskCard();
+                        resetCompressionProperties();
+                    }
+                    const cfgCard = Array.isArray(storyCards)
+                        ? storyCards.find(c => c && typeof c === "object"
+                            && c.type === SYS_CONFIG_TYPE
+                            && /^Auto-Cards\s*\[(?:ON|OFF)\]\s*$/i.test(String(c.title || "").trim()))
+                        : null;
+                    if (cfgCard) {
+                        cfgCard.title = enable ? "Auto-Cards [ON]" : "Auto-Cards [OFF]";
+                        if (typeof cfgCard.entry === "string") {
+                            cfgCard.entry = cfgCard.entry.replace(
+                                />\s*Enable\s+Auto-Cards\s*:\s*\S+/i,
+                                `> Enable Auto-Cards: ${enable}`
+                            );
+                        }
+                    }
+                    result += enable
+                        ? `/${cmdPrefix} on -> Entity-Cards is now [ON].\n\n`
+                        : `/${cmdPrefix} off -> Entity-Cards is now [OFF].\n\n`;
+                    logEvent(`/${cmdPrefix} ${enable ? "on" : "off"}`);
                 } else if (cli.flags.info) {
                     const inf = (typeof info === "object" && info) ? info : {};
                     const cards = Array.isArray(storyCards) ? storyCards : [];

@@ -214,7 +214,7 @@ console.log("\n--- Part 4: CSCP v1.2 Turn Arbitration Across Multi-VM DLL Client
         // Warm EC config & set doAC = true, cooldown = 0 with a candidate
         const s2Warm = createSlotVM(sharedCards, sharedInfo, sharedHistory, slot2State);
         vm.runInContext(ecCode, s2Warm.ctx);
-        s2Warm.sandbox.AutoCards("input", "/ec");
+        s2Warm.sandbox.AutoCards("input", "/ec --on");
         s2Warm.sandbox.AutoCards("context", "Warmup context", false);
         assert.strictEqual(slot2State.AutoCards.config.doAC, true);
         slot2State.AutoCards.generation.cooldown = 0;

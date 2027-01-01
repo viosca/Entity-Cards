@@ -75,8 +75,8 @@ function bootEC(storyCards = [], opts = {}) {
     const { sandbox, state } = bootEC(cards, { actionCount: 5 });
 
     // Initialize & enable EC
-    sandbox.text = "/ec";
-    sandbox.AutoCards("input", "/ec");
+    sandbox.text = "/ec --on";
+    sandbox.AutoCards("input", "/ec --on");
     sandbox.AutoCards("output", "");
     sandbox.AutoCards("context", "Elena walked into the guildhall.", false);
 
@@ -295,8 +295,8 @@ function bootEC(storyCards = [], opts = {}) {
         { title: "Inner Self Settings", keys: "is_cfg", type: "class", entry: "", description: "" }
     ];
     const { sandbox } = bootEC(cards, { actionCount: 5 });
-    sandbox.text = "/ec";
-    sandbox.AutoCards("input", "/ec");
+    sandbox.text = "/ec --on";
+    sandbox.AutoCards("input", "/ec --on");
     sandbox.AutoCards("output", "");
 
     const guard = sandbox._ecInteropAdapters.find(a => a.id === "handover-guard");
