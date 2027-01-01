@@ -2582,6 +2582,10 @@ description: {1 concise sentence narrative summary}
                 title: "Edit to enable \nAuto-Cards",
                 keys: getControlVariants().enable.keys,
             });
+            const preUserCfgCard = storyCards.find(c => c && typeof c === "object"
+                && c.type === SYS_CONFIG_TYPE
+                && /^Auto-Cards\s*\[(?:ON|OFF)\]\s*$/i.test(String(c.title || "").trim()));
+            const preUserCfgTitle = preUserCfgCard ? String(preUserCfgCard.title || "").trim() : "";
             const configureCard = getSingletonCard(true, configureCardTemplate, legacyEnableTemplate);
             banTitle("Auto-Cards");
             banTitle("Entity Cards");
@@ -2650,6 +2654,20 @@ description: {1 concise sentence narrative summary}
                     return;
                 }
             }
+            const rawCfgTitleNow = preUserCfgTitle || String(configureCard.title || "").trim();
+            const cfgTitleWantsOff = /\[\s*off\s*\]\s*$/i.test(rawCfgTitleNow);
+            const cfgTitleWantsOn = /\[\s*on\s*\]\s*$/i.test(rawCfgTitleNow);
+            if (configureCard.entry === configureCardTemplate.entry && AC.signal.forceToggle === null) {
+                if (cfgTitleWantsOff && AC.config.doAC === true) {
+                    AC.config.doAC = false;
+                    deactivateOCTaskCard();
+                    resetCompressionProperties();
+                    notify("Disabled! Auto-Cards is now [OFF] (card preserved)");
+                } else if (cfgTitleWantsOn && AC.config.doAC === false) {
+                    AC.config.doAC = true;
+                    notify("Enabled! Auto-Cards is now [ON]");
+                }
+            }
             if (configureCard.entry !== configureCardTemplate.entry) {
                 const oldConfig = {};
                 const settings = O.f((function() {
@@ -2674,9 +2692,20 @@ description: {1 concise sentence narrative summary}
                 })());
                 O.f(oldConfig);
                 if (typeof settings.enableautocards === "boolean" && (AC.signal.forceToggle === null)) {
-                    if (settings.enableautocards !== AC.config.doAC) {
+                    if (cfgTitleWantsOff && AC.config.doAC === true && settings.enableautocards === true) {
+                        AC.config.doAC = false;
+                        deactivateOCTaskCard();
+                        resetCompressionProperties();
+                        notify("Disabled! Auto-Cards is now [OFF] (card preserved)");
+                    } else if (cfgTitleWantsOn && AC.config.doAC === false && settings.enableautocards === false) {
+                        AC.config.doAC = true;
+                        notify("Enabled! Auto-Cards is now [ON]");
+                    } else if (settings.enableautocards !== AC.config.doAC) {
                         AC.config.doAC = settings.enableautocards;
-                        if (!AC.config.doAC) deactivateOCTaskCard();
+                        if (!AC.config.doAC) {
+                            deactivateOCTaskCard();
+                            resetCompressionProperties();
+                        }
                         notify(AC.config.doAC
                             ? "Enabled! Auto-Cards is now [ON]"
                             : "Disabled! Auto-Cards is now [OFF] (card preserved)");
@@ -2684,6 +2713,7 @@ description: {1 concise sentence narrative summary}
                 } else if ((settings.disableautocards === true) && (AC.signal.forceToggle !== true) && AC.config.doAC) {
                     AC.config.doAC = false;
                     deactivateOCTaskCard();
+                    resetCompressionProperties();
                     notify("Disabled! Auto-Cards is now [OFF] (card preserved)");
                 }
                 if (typeof settings.cardcreationtrigger === "string") {
@@ -3040,6 +3070,7 @@ description: {1 concise sentence narrative summary}
             } else if (AC.signal.forceToggle === false && AC.config.doAC) {
                 AC.config.doAC = false;
                 deactivateOCTaskCard();
+                resetCompressionProperties();
                 notify("Disabled! Auto-Cards is now [OFF] (card preserved)");
             }
             AC.signal.forceToggle = null;
@@ -3703,6 +3734,16 @@ description: {1 concise sentence narrative summary}
                 card.keys = buildKeys(card.keys.replaceAll(" " + surname, ""), newKey);
                 Internal.getUsedTitles();
                 function exceedsMemoryLimit() {
+                    if (!/{\s*updates?\s*:\s*true\s*,\s*limits?\s*:[\s\S]*?}/i.test(String(card.description || ""))) {
+                        return false;
+                    }
+                    const thm = unwrappedEntry.match(titleHeaderMatcher);
+                    if (thm && thm[1] && typeof state === "object" && state && state._ac_comp_cooldowns) {
+                        const cdKey = thm[1].trim().toLowerCase();
+                        if (getTurn() < (state._ac_comp_cooldowns[cdKey] || 0)) {
+                            return false;
+                        }
+                    }
                     return ((function() {
                         const memoryLimitMatch = card.description.match(/limits?\s*:\s*(\d+)\s*}/i);
                         if (memoryLimitMatch) {
@@ -4724,18 +4765,28 @@ description: {1 concise sentence narrative summary}
                         // Condense consecutive whitespace
                         .replace(/\s+/g, " ")
                     );
-                    if ((AC.compression.oldMemoryBank.length - 1) <= AC.compression.lastConstructIndex) {
-                        // Terminate this compression cycle; the memory construct cannot grow any further
-                        AC.compression.newMemoryBank.push(newMemory);
+                    const badStreak = (typeof state === "object" && state && Number.isInteger(state._ac_comp_bad_streak))
+                        ? state._ac_comp_bad_streak
+                        : 0;
+                    if (((AC.compression.oldMemoryBank.length - 1) <= AC.compression.lastConstructIndex)
+                        || (AC.compression.completed >= 12)
+                        || (badStreak >= 2)) {
+                        // Terminate this compression cycle cleanly (final chunk or retry cap hit)
+                        if (newMemory.trim() !== "") {
+                            AC.compression.newMemoryBank.push(newMemory);
+                        }
+                        if (typeof state === "object" && state) state._ac_comp_bad_streak = 0;
                         return 0;
                     } else if ((newMemory.trim() !== "") && (newMemory.length < buildMemoryConstruct().length)) {
                         // Good output, preserve and then proceed onwards
                         AC.compression.oldMemoryBank.splice(0, AC.compression.lastConstructIndex + 1);
                         AC.compression.lastConstructIndex = -1;
                         AC.compression.newMemoryBank.push(newMemory);
+                        if (typeof state === "object" && state) state._ac_comp_bad_streak = 0;
                     } else {
-                        // Bad output, discard and then try again
+                        // Bad output, discard and try again (bounded by retry cap above)
                         AC.compression.responseEstimate += 200;
+                        if (typeof state === "object" && state) state._ac_comp_bad_streak = badStreak + 1;
                     }
                     return boundInteger(1, joinMemoryBank(AC.compression.oldMemoryBank).length) / AC.compression.responseEstimate;
                 })();
@@ -4752,10 +4803,28 @@ description: {1 concise sentence narrative summary}
                             /(?<={\s*updates?\s*:[\s\S]*?,\s*limits?\s*:[\s\S]*?})[\s\S]*$/i
                         );
                         if (memoryHeaderMatch) {
-                            // Update the card memory bank
-                            notify("Memories for \"" + AC.compression.vanityTitle + "\" were successfully summarized!");
+                            // Apply FIFO fallback trim if still over limit, and set per-card cooldown to prevent compression loops
+                            const limitMatch = card.description.match(/limits?\s*:\s*(\d+)\s*}/i);
+                            const cardLimit = limitMatch
+                                ? validateMemoryLimit(parseInt(limitMatch[1], 10))
+                                : AC.config.defaultMemoryLimit;
+                            const finalBank = AC.compression.newMemoryBank.filter(Boolean);
+                            let joined = finalBank.length > 0 ? joinMemoryBank(finalBank) : "";
+                            let trimmedCount = 0;
+                            while (finalBank.length > 1 && joined.length > cardLimit) {
+                                finalBank.shift();
+                                trimmedCount++;
+                                joined = joinMemoryBank(finalBank);
+                            }
+                            if (joined.length > cardLimit || trimmedCount > 0) {
+                                if (typeof state === "object" && state) {
+                                    state._ac_comp_cooldowns ??= {};
+                                    state._ac_comp_cooldowns[String(AC.compression.titleKey || "").toLowerCase()] = getTurn() + 15;
+                                }
+                            }
+                            notify("Memories for \"" + AC.compression.vanityTitle + "\" were successfully summarized!" + (trimmedCount > 0 ? ` (trimmed ${trimmedCount} oldest)` : ""));
                             card.description = card.description.replace(memoryHeaderMatch[0], (
-                                "\n" + joinMemoryBank(AC.compression.newMemoryBank)
+                                joined ? ("\n" + joined) : ""
                             ));
                         } else {
                             notify(
@@ -4763,6 +4832,7 @@ description: {1 concise sentence narrative summary}
                             );
                         }
                     }
+                    if (typeof state === "object" && state) state._ac_comp_bad_streak = 0;
                     resetCompressionProperties();
                 } else if (AC.compression.completed === 1) {
                     notify("Summarizing excess memories for \"" + AC.compression.vanityTitle + "\"");
@@ -5938,6 +6008,14 @@ description: {1 concise sentence narrative summary}
             }
             request.isManual = true;
             if (preserveOriginal) {
+                const origTypeRaw = String(oldCard.type || "").trim();
+                const origTypeLower = origTypeRaw.toLowerCase();
+                const isKnownEntityGroup = /^(?:person|location|organization|thing|event|entity|auto-cards|default|other|character|npc|place|city|faction|guild|item|object)$/i.test(origTypeLower)
+                    || Boolean(origTypeLower && Object.prototype.hasOwnProperty.call(TYPE_ALIAS_MAP, origTypeLower));
+                if (origTypeRaw && !isKnownEntityGroup && !request.entityType) {
+                    // Preserve custom non-entity groups (e.g., Relationships, Lore, Quests) on the newly converted card
+                    request.entityType = origTypeRaw;
+                }
                 const commentSpec = splitTitleComment(oldCard.title || request.title);
                 const keySpec = extractKeyFocusSpec(commentSpec.baseTitle);
                 const cleanConvBase = normalizeManualTitle(keySpec.cleanTitle).newTitle
@@ -5957,14 +6035,23 @@ description: {1 concise sentence narrative summary}
                 if (!Internal.generateCard(request, [cleanConvBase, convKeys], true)) {
                     return false;
                 }
-                // Archive original card in-place as "Orig: <oldTitle>" with triggers moved to Notes
+                // Archive original card into collapsible "Archive" group as "Orig: <oldTitle>" with orig_type/triggers saved in Notes
                 if (card && typeof card === "object") {
                     const origKeys = String(card.keys || "").trim();
-                    if (origKeys && !/\{triggers\s*:/i.test(String(card.description || ""))) {
-                        const prevDesc = String(card.description || "").trim();
-                        card.description = prevDesc ? `{triggers: ${origKeys}}\n\n${prevDesc}` : `{triggers: ${origKeys}}`;
+                    const prevDesc = String(card.description || "").trim();
+                    const metaTags = [];
+                    if (origTypeRaw && origTypeLower !== "archive" && !/\{orig_type\s*:/i.test(prevDesc)) {
+                        metaTags.push(`{orig_type: ${origTypeRaw}}`);
+                    }
+                    if (origKeys && !/\{triggers\s*:/i.test(prevDesc)) {
+                        metaTags.push(`{triggers: ${origKeys}}`);
+                    }
+                    if (metaTags.length > 0) {
+                        const metaTag = metaTags.join(" ");
+                        card.description = prevDesc ? `${metaTag}\n\n${prevDesc}` : metaTag;
                     }
                     card.keys = "";
+                    card.type = "Archive";
                     if (!/^Orig:\s*/i.test(String(card.title || ""))) {
                         card.title = `Orig: ${String(card.title || "").trim()}`;
                     }
@@ -7597,7 +7684,7 @@ description: {1 concise sentence narrative summary}
     function isNonConvertibleSystemCard(card) {
         if (!card || typeof card !== "object") return true;
         if (card.type === SYS_CONFIG_TYPE || card.type === SYS_TASK_TYPE || card.type === SYS_DICT_TYPE) return true;
-        if (/^(?:Test|System|Sys|SysDict|Config|Debug|Task)$/i.test(String(card.type || "").trim())) return true;
+        if (/^(?:Test|System|Sys|SysDict|Config|Debug|Task|Archive)$/i.test(String(card.type || "").trim())) return true;
         if (/^Orig:\s*/i.test(String(card.title || "").trim())) return true;
         if (isProtectedInteropCard(card)) return true;
         return false;
