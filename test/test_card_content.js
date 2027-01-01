@@ -1443,6 +1443,60 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     console.log("   ✔ Test 23 passed: Compression loop guard, {updates: false}, [OFF] title toggle, Archive & custom group preservation verified");
 }
 
+// =====================================================================
+// Test 24: Memory limit clamping (1750..9900), Archive immunity, & --on/--off idempotency
+// =====================================================================
+{
+    const { sandbox, callHook } = createEnv({
+        storyCards: [
+            {
+                type: "Archive",
+                title: "Orig: Archived Person",
+                keys: "",
+                entry: "An archived character entry that must never be re-converted or updated.",
+                description: "{orig_type: person} {triggers: archived, person}"
+            }
+        ],
+        history: [{ text: "The archived person is mentioned in passing.", type: "story" }]
+    });
+
+    callHook("input", "/ec --on");
+    callHook("output", "");
+    callHook("context", "Init", false);
+    const AC = sandbox.AutoCards();
+
+    // 1. Card memory bank preferred length clamps <1750 -> 1750 and >9900 -> 9900 via Configure Auto-Cards
+    const cfgCard = sandbox.storyCards.find(c => c.type === "SysConfig" && /Auto-Cards/i.test(c.title));
+    assert(cfgCard, "Expected Configure Auto-Cards SysConfig card");
+    cfgCard.entry = cfgCard.entry.replace(/(>\s*Card memory bank preferred length:\s*)\d+/i, "$1200");
+    sandbox.info.actionCount = 2;
+    callHook("context", "Story", false);
+    assert.strictEqual(sandbox.state.AutoCards.config.defaultMemoryLimit, 1750, "Expected memory limit <1750 clamped to 1750");
+    cfgCard.entry = cfgCard.entry.replace(/(>\s*Card memory bank preferred length:\s*)\d+/i, "$125000");
+    sandbox.info.actionCount = 3;
+    callHook("context", "Story", false);
+    assert.strictEqual(sandbox.state.AutoCards.config.defaultMemoryLimit, 9900, "Expected memory limit >9900 clamped to 9900");
+
+    // 2. Archive card is immune to --convert-all
+    sandbox.info.actionCount = 4;
+    const convAll = callHook("input", "/ec --convert-all") + "\n" + callHook("output", "");
+    assert(convAll.includes("There were no non-EC cards to convert"), `Archive card must be skipped by --convert-all, got: ${convAll}`);
+
+    // 3. --off/--disable and --on/--enable idempotency
+    sandbox.info.actionCount = 5;
+    const off1 = callHook("input", "/ec --off") + "\n" + callHook("output", "");
+    const off2 = callHook("input", "/ec --disable") + "\n" + callHook("output", "");
+    assert(off1.includes("[OFF]") && off2.includes("[OFF]"), "Repeated --off/--disable must remain [OFF] cleanly");
+    assert.strictEqual(sandbox.state.AutoCards.config.doAC, false);
+    sandbox.info.actionCount = 6;
+    const on1 = callHook("input", "/ec --on") + "\n" + callHook("output", "");
+    const on2 = callHook("input", "/ec --enable") + "\n" + callHook("output", "");
+    assert(on1.includes("[ON]") && on2.includes("[ON]"), "Repeated --on/--enable must remain [ON] cleanly");
+    assert.strictEqual(sandbox.state.AutoCards.config.doAC, true);
+
+    console.log("   ✔ Test 24 passed: Memory limit clamping, Archive immunity, & --on/--off idempotency verified");
+}
+
 console.log("\n==================================================================");
-console.log("  🎉 ALL 22 ENTITY-CARDS CONTENT & SYSCONFIG TESTS PASSED (100%)");
+console.log("  🎉 ALL 24 ENTITY-CARDS CONTENT & SYSCONFIG TESTS PASSED (100%)");
 console.log("==================================================================\n");
