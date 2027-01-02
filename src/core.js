@@ -295,20 +295,40 @@ function AutoCards(inHook, inText, inStop) {
     let cscpActive = false;
     let cscp = null;
     const isLifecycleHook = (inHook === "input" || inHook === "context" || inHook === "output");
+    const EC_CANONICAL_PREFIX = "/entity-cards";
+    const EC_DEFAULT_ALIASES = ["/ec", "/ac"];
+    const ecAliasApi = (typeof globalThis !== "undefined" && globalThis.AIDStdio && globalThis.AIDStdio.alias) ? globalThis.AIDStdio.alias : null;
+    const ecAliasEnv = { state: typeof state === "object" ? state : null, info: typeof info === "object" ? info : null, storyCards: typeof storyCards !== "undefined" ? storyCards : null };
+    const getEcAliases = () => ecAliasApi
+        ? ecAliasApi.getActiveAliases("entity-cards", EC_CANONICAL_PREFIX, EC_DEFAULT_ALIASES, ecAliasEnv)
+        : EC_DEFAULT_ALIASES.slice();
+    const buildEcTriggerPattern = () => {
+        const active = getEcAliases();
+        const parts = ["entity-cards"];
+        for (const a of active) {
+            const bare = String(a || "").replace(/^\//, "");
+            if (!bare) continue;
+            if (/^ec$/i.test(bare)) parts.push("e\\s*c");
+            else if (/^ac$/i.test(bare)) parts.push("a\\s*c");
+            else parts.push(bare.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+        }
+        return parts.sort((x, y) => y.length - x.length).join("|");
+    };
     try {
         cscp = typeof loadCSCP === "function" ? loadCSCP() : null;
         if (isLifecycleHook && cscp && typeof cscp.announce === "function") {
+            const ecAliases = getEcAliases();
             const cscpRes = cscp.announce({
                 name: "entity-cards",
                 displayName: "EntityCards",
                 version: typeof EC_BUILD_VERSION === "string" ? EC_BUILD_VERSION : "3.0.0",
                 provides: ["entity-cards"],
-                prefix: "/ec",
-                aliases: ["/ac"],
-                commands: ["/ec", "/ac"],
+                prefix: EC_CANONICAL_PREFIX,
+                aliases: ecAliases,
+                commands: [EC_CANONICAL_PREFIX, ...ecAliases],
                 configCards: ["Auto-Cards", "Entity Cards"],
                 description: "Autonomous story cards and named entity recognition for characters & lore",
-                helpSummary: "Autonomous story cards and lore generation (/ec <title>, /ec --scan, /ec --next)"
+                helpSummary: "Autonomous story cards and lore generation (/entity-cards, /ec <title>, /ec --scan)"
             }, { phase: inHook });
 
             if (cscpRes) {
@@ -994,6 +1014,7 @@ description: {1 concise sentence narrative summary}
         info:    { short: "i", aliases: ["diag", "diagnostics", "debug", "sysinfo", "you"], type: "boolean" },
         on:      { aliases: ["enable"], type: "boolean" },
         off:     { aliases: ["disable"], type: "boolean" },
+        alias:   { type: "string", optionalArg: true },
         abort:   { short: "a", aliases: ["cancel", "stop"], type: "boolean" },
         scan:    { short: "s", aliases: ["check", "candidates", "list"], type: "boolean" },
         next:    { short: "n", aliases: ["generate-next"], type: "boolean" },
@@ -2550,16 +2571,17 @@ description: {1 concise sentence narrative summary}
                 delete state._aid_foreign_slash;
             }
             // AutoCards was called within the input modifier
-            const cmdText = (/\/\s*(?:A|E)\s*C/i.test(TEXT)) ? TEXT : text;
+            const ecCmdRx = new RegExp(`\\/\\s*(?:${buildEcTriggerPattern()})(?=\\s|[.?!:;]|$)`, "i");
+            const cmdText = ecCmdRx.test(TEXT) ? TEXT : text;
             if (AC.config.doAC && (AC.config.deleteAllAutoCards === false) && /CONFIRM\s*DELETE/i.test(TEXT)) {
                 CODOMAIN.initialize("CONFIRM DELETE -> Success!");
-            } else if (/\/\s*(?:A|E)\s*C/i.test(cmdText)) {
+            } else if (ecCmdRx.test(cmdText)) {
                 CODOMAIN.initialize(doPlayerCommands(cmdText));
             } else {
                 const rawSlashProbe = ((typeof TEXT === "string" && TEXT) ? TEXT : (typeof text === "string" ? text : "")).trim()
                     .replace(/^>\s*(?:You\s+(?:say,?\s*["“]?)?)?/i, "")
                     .replace(/["”.!?\s]+$/, "");
-                if (/^\/[a-z]/i.test(rawSlashProbe) && !/^\/\s*(?:e|a)\s*c(?:\s|$)/i.test(rawSlashProbe)) {
+                if (/^\/[a-z]/i.test(rawSlashProbe) && !ecCmdRx.test(rawSlashProbe)) {
                     if (typeof state === "object" && state) {
                         state._aid_foreign_slash = true;
                     }
@@ -7695,11 +7717,14 @@ description: {1 concise sentence narrative summary}
         let result = "";
         let isGetoptCommand = false;
         let isCardGenCommand = false;
-        const chunks = input.split(/(?=\/\s*(?:A|E)\s*C)/i);
+        const ecTriggerPat = buildEcTriggerPattern();
+        const ecSplitRx = new RegExp(`(?=\\/\\s*(?:${ecTriggerPat})(?=\\s|[.?!:;]|$))`, "i");
+        const ecPrefixRx = new RegExp(`^\\/\\s*(?:${ecTriggerPat})(?=\\s|[.?!:;]|$)`, "i");
+        const chunks = input.split(ecSplitRx);
         let cumulativeOffset = 0;
         for (let i = 0; i < chunks.length; i++) {
             const rawChunk = chunks[i];
-            const prefixPattern = /^\/\s*(?:A|E)\s*C/i;
+            const prefixPattern = ecPrefixRx;
             if (!prefixPattern.test(rawChunk)) {
                 cumulativeOffset += rawChunk.length;
                 continue;
@@ -7748,7 +7773,7 @@ description: {1 concise sentence narrative summary}
                 logEvent(`/${cmdPrefix} status`);
             } else {
                 const cli = parseCommandLine(requestTitle);
-                if (cli.flags.version || cli.flags.help || cli.flags.info || cli.flags.on || cli.flags.off || cli.flags.abort || cli.flags.scan || cli.flags.manual || cli.flags.auto || cli.flags.piggyback !== undefined || cli.flags.skipPe !== undefined || cli.flags.ooc !== undefined || cli.flags.trigger !== undefined || cli.flags.cardLang !== undefined || cli.flags.playerCards !== undefined || cli.flags.mode !== undefined || cli.flags.preset !== undefined || cli.flags.header !== undefined || cli.flags.redoAll || cli.flags.convertAll || (cli.flags.convert && cli.flags.all) || cli.flags.keys || (!cli.title && (cli.flags.entityType || cli.flags.redo || cli.flags.convert))) {
+                if (cli.flags.version || cli.flags.help || cli.flags.info || cli.flags.on || cli.flags.off || cli.flags.alias !== undefined || cli.flags.abort || cli.flags.scan || cli.flags.manual || cli.flags.auto || cli.flags.piggyback !== undefined || cli.flags.skipPe !== undefined || cli.flags.ooc !== undefined || cli.flags.trigger !== undefined || cli.flags.cardLang !== undefined || cli.flags.playerCards !== undefined || cli.flags.mode !== undefined || cli.flags.preset !== undefined || cli.flags.header !== undefined || cli.flags.redoAll || cli.flags.convertAll || (cli.flags.convert && cli.flags.all) || cli.flags.keys || (!cli.title && (cli.flags.entityType || cli.flags.redo || cli.flags.convert))) {
                     isGetoptCommand = true;
                 } else if (!cli.flags.next) {
                     isCardGenCommand = true;
@@ -7773,6 +7798,7 @@ description: {1 concise sentence narrative summary}
                             + `  /${cmdPrefix.toLowerCase()}                         Show current status (use --on / --off to toggle)\n`
                             + `  /${cmdPrefix.toLowerCase()} --on, --enable          Enable Entity-Cards / Auto-Cards\n`
                             + `  /${cmdPrefix.toLowerCase()} --off, --disable        Disable Entity-Cards (aborts active compression)\n`
+                            + `  /${cmdPrefix.toLowerCase()} --alias <name|reset>    Set runtime short alias (canonical /entity-cards stays active)\n`
                             + `  /${cmdPrefix.toLowerCase()} <Title> [-<type>] [-L <n>] Generate card (*word / (*nick) marks key)\n`
                             + `  /${cmdPrefix.toLowerCase()} <Title> / {Details}     Generate card with custom guidance\n`
                             + `  /${cmdPrefix.toLowerCase()} -s, --scan              Inspect ranked detected entity candidates (--check)\n`
@@ -7799,6 +7825,44 @@ description: {1 concise sentence narrative summary}
                         result += customHelp ? `/${cmdPrefix} help -> ${customHelp}\n\n` : defaultHelp;
                         logEvent(`/${cmdPrefix} help`);
                     }
+                } else if (cli.flags.alias !== undefined) {
+                    const rawAliasArg = typeof cli.flags.alias === "string" ? cli.flags.alias : (cli.title || "");
+                    if (ecAliasApi && typeof ecAliasApi.applyAliasCommand === "function") {
+                        result += ecAliasApi.applyAliasCommand({
+                            modId: "entity-cards",
+                            tag: cmdPrefix,
+                            canonicalPrefix: EC_CANONICAL_PREFIX,
+                            defaultAliases: EC_DEFAULT_ALIASES,
+                            rawAlias: rawAliasArg,
+                            env: ecAliasEnv,
+                            onSync: (nextAliases) => {
+                                const st = typeof state === "object" ? state : null;
+                                if (st && st._aid_modules && st._aid_modules["entity-cards"]) {
+                                    st._aid_modules["entity-cards"].aliases = nextAliases.slice();
+                                }
+                                if (typeof globalThis !== "undefined" && globalThis.AID_MODULES && globalThis.AID_MODULES["entity-cards"]) {
+                                    globalThis.AID_MODULES["entity-cards"].aliases = nextAliases.slice();
+                                }
+                                if (cscp && typeof cscp.announce === "function") {
+                                    cscp.announce({
+                                        name: "entity-cards",
+                                        displayName: "EntityCards",
+                                        version: typeof EC_BUILD_VERSION === "string" ? EC_BUILD_VERSION : "3.4.0",
+                                        provides: ["entity-cards"],
+                                        prefix: EC_CANONICAL_PREFIX,
+                                        aliases: nextAliases.slice(),
+                                        commands: [EC_CANONICAL_PREFIX, ...nextAliases],
+                                        configCards: ["Auto-Cards", "Entity Cards"],
+                                        description: "Autonomous story cards and named entity recognition for characters & lore",
+                                        helpSummary: "Autonomous story cards and lore generation (/entity-cards, /ec <title>, /ec --scan)"
+                                    }, { phase: "input" });
+                                }
+                            }
+                        }) + "\n\n";
+                    } else {
+                        result += `/${cmdPrefix} error -> AIDStdio.alias helper unavailable.\n\n`;
+                    }
+                    logEvent(`/${cmdPrefix} alias`);
                 } else if (cli.flags.on || cli.flags.off) {
                     const enable = Boolean(cli.flags.on && !cli.flags.off);
                     AC.config.doAC = enable;

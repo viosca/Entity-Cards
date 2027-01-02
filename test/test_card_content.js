@@ -1497,6 +1497,24 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     console.log("   ✔ Test 24 passed: Memory limit clamping, Archive immunity, & --on/--off idempotency verified");
 }
 
+// =====================================================================
+// Test 25: Canonical /entity-cards & runtime --alias <name|reset>
+// =====================================================================
+{
+    const { sandbox, callHook } = createEnv({ history: [{ text: "Start.", type: "story" }] });
+    callHook("input", "/entity-cards --on");
+    callHook("output", "");
+    const setOut = callHook("input", "/entity-cards --alias cards") + "\n" + callHook("output", "");
+    assert(setOut.includes("Active alias set to /cards"), `Expected /cards confirmation, got: ${setOut}`);
+    const cardsStatus = callHook("input", "/cards") + "\n" + callHook("output", "");
+    assert(cardsStatus.includes("Status: Enabled [ON]"), `Expected /cards status, got: ${cardsStatus}`);
+    const rstOut = callHook("input", "/entity-cards --alias reset") + "\n" + callHook("output", "");
+    assert(rstOut.includes("Reset aliases to default: /ec, /ac"), `Expected reset confirmation, got: ${rstOut}`);
+    const ecStatus = callHook("input", "/ec") + "\n" + callHook("output", "");
+    assert(ecStatus.includes("Status: Enabled [ON]"), `Expected /ec restored after reset, got: ${ecStatus}`);
+    console.log("   ✔ Test 25 passed: Canonical /entity-cards & runtime --alias <name|reset> verified");
+}
+
 console.log("\n==================================================================");
-console.log("  🎉 ALL 24 ENTITY-CARDS CONTENT & SYSCONFIG TESTS PASSED (100%)");
+console.log("  🎉 ALL 25 ENTITY-CARDS CONTENT & SYSCONFIG TESTS PASSED (100%)");
 console.log("==================================================================\n");

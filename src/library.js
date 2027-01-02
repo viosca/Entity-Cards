@@ -6,10 +6,10 @@
 //
 //                             USE THIS VERSION
 //
-//                        Entity Cards (Ver.3_3_1)
+//                        Entity Cards (Ver.3_4_0)
 //
-//   Build Generation: 2027-01-02 04:27:58 UTC
-//   Git Commit:       49e84bc
+//   Build Generation: 2027-01-02 07:09:25 UTC
+//   Git Commit:       4f25ef0
 //   Submodules:       AID-Getopt: 14635c6
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2027-01-02 04:27:58 UTC
+- Build Generation: 2027-01-02 07:09:25 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -38,9 +38,9 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 - Selectable operating mode: "entity" (Entity Cards) or "classic" (Classic Auto-Cards)
 */
 
-var EC_BUILD_VERSION = "3.3.1";
-var EC_BUILD_TIMESTAMP = "2027-01-02 04:27:58 UTC";
-var EC_BUILD_GIT_HASH = "49e84bc";
+var EC_BUILD_VERSION = "3.4.0";
+var EC_BUILD_TIMESTAMP = "2027-01-02 07:09:25 UTC";
+var EC_BUILD_GIT_HASH = "4f25ef0";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -1479,9 +1479,9 @@ registerECInteropAdapter({
 // ============================================================================
 // BEGIN BUNDLED AID-STDIO
 // ============================================================================
-var AID_STDIO_VERSION = "1.2.1";
-var AID_STDIO_GIT_HASH = "24b60d8";
-var AID_STDIO_TIMESTAMP = "2027-01-02 04:27:19 UTC";
+var AID_STDIO_VERSION = "1.3.0";
+var AID_STDIO_GIT_HASH = "59a15c3";
+var AID_STDIO_TIMESTAMP = "2027-01-02 07:07:12 UTC";
 
 /**
  * AID-MP — Multiplayer Roster Discovery & Target Resolution for AI Dungeon
@@ -3891,6 +3891,138 @@ var AID_STDIO_TIMESTAMP = "2027-01-02 04:27:19 UTC";
         return loreSlice + tailSlice;
     }
 
+    // =========================================================================
+    // Shared Runtime Command Alias Helper (Canonical Commands + --alias)
+    // =========================================================================
+    const ALIAS_NAME_RX = /^[a-z][a-z0-9_-]{0,23}$/i;
+
+    function _escapeAliasRx(s) {
+        return String(s || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+
+    function _getAliasStore(env = {}) {
+        const st = env.state || (typeof state === "object" ? state : null);
+        if (!st || typeof st !== "object") return null;
+        if (!st._aid_aliases || typeof st._aid_aliases !== "object") {
+            st._aid_aliases = {};
+        }
+        return st._aid_aliases;
+    }
+
+    function _normalizeAliasList(list, canonicalPrefix) {
+        const canon = String(canonicalPrefix || "").trim().toLowerCase();
+        const out = [];
+        for (const raw of (Array.isArray(list) ? list : [])) {
+            const norm = String(raw || "").trim().toLowerCase();
+            if (!norm) continue;
+            const prefixed = norm.startsWith("/") ? norm : "/" + norm;
+            if (prefixed !== canon && !out.includes(prefixed)) {
+                out.push(prefixed);
+            }
+        }
+        return out;
+    }
+
+    const alias = {
+        ALIAS_NAME_RX,
+        getActiveAliases(modId, canonicalPrefix, defaultAliases = [], env = {}) {
+            const store = _getAliasStore(env);
+            const raw = store && Array.isArray(store[modId]) && store[modId].length > 0
+                ? store[modId]
+                : defaultAliases;
+            const list = _normalizeAliasList(raw, canonicalPrefix);
+            return list.length > 0 ? list : _normalizeAliasList(defaultAliases, canonicalPrefix);
+        },
+        getTriggers(modId, canonicalPrefix, defaultAliases = [], env = {}) {
+            const canon = String(canonicalPrefix || "").trim().toLowerCase();
+            const active = alias.getActiveAliases(modId, canon, defaultAliases, env);
+            return [canon, ...active]
+                .filter(Boolean)
+                .sort((a, b) => b.length - a.length);
+        },
+        buildMatcher(modId, canonicalPrefix, defaultAliases = [], env = {}, opts = {}) {
+            const triggers = alias.getTriggers(modId, canonicalPrefix, defaultAliases, env);
+            const names = triggers.map(t => _escapeAliasRx(t.replace(/^\//, ""))).filter(Boolean);
+            if (Array.isArray(opts.extraPatterns)) {
+                for (const p of opts.extraPatterns) {
+                    if (p) names.push(String(p));
+                }
+            }
+            return new RegExp(`^\\/(?:${names.join("|")})(?=\\s|$)`, "i");
+        },
+        findOwner(modId, aliasPrefixed, env = {}) {
+            const target = String(aliasPrefixed || "").trim().toLowerCase();
+            const st = env.state || (typeof state === "object" ? state : null);
+            const checkRegistry = (reg) => {
+                if (!reg || typeof reg !== "object") return null;
+                for (const [name, entry] of Object.entries(reg)) {
+                    if (!entry || typeof entry !== "object") continue;
+                    if (String(name).toLowerCase() === String(modId).toLowerCase()) continue;
+                    const prefix = entry.prefix ? String(entry.prefix).trim().toLowerCase() : "";
+                    if (prefix && prefix === target) return name;
+                    const list = Array.isArray(entry.aliases) ? entry.aliases : [];
+                    if (list.some(a => String(a || "").trim().toLowerCase() === target)) return name;
+                    const cmds = Array.isArray(entry.commands) ? entry.commands : [];
+                    if (cmds.some(c => String(c || "").trim().toLowerCase() === target)) return name;
+                }
+                return null;
+            };
+            const store = st && st._aid_aliases && typeof st._aid_aliases === "object" ? st._aid_aliases : null;
+            if (store) {
+                for (const [name, list] of Object.entries(store)) {
+                    if (String(name).toLowerCase() === String(modId).toLowerCase()) continue;
+                    if (Array.isArray(list) && list.some(a => String(a || "").trim().toLowerCase() === target)) return name;
+                }
+            }
+            return (st && checkRegistry(st._aid_modules))
+                || (typeof globalThis !== "undefined" && checkRegistry(globalThis.AID_MODULES))
+                || null;
+        },
+        applyAliasCommand(opts = {}) {
+            const {
+                modId,
+                tag = String(modId || "MOD").toUpperCase(),
+                canonicalPrefix,
+                defaultAliases = [],
+                rawAlias,
+                env = {},
+                onSync
+            } = opts;
+            const canon = String(canonicalPrefix || "").trim().toLowerCase();
+            const defaults = _normalizeAliasList(defaultAliases, canon);
+            const cleaned = String(rawAlias || "").trim().replace(/^\//, "").toLowerCase();
+            if (!cleaned) {
+                const active = alias.getActiveAliases(modId, canon, defaults, env);
+                return `/${tag} alias -> Canonical: ${canon} | Active alias(es): ${active.join(", ") || "(none)"}`;
+            }
+            const store = _getAliasStore(env);
+            if (cleaned === "reset" || cleaned === "default") {
+                if (store) store[modId] = defaults.slice();
+                if (typeof onSync === "function") onSync(defaults.slice());
+                return `/${tag} alias -> Reset aliases to default: ${defaults.join(", ")} (canonical: ${canon}).`;
+            }
+            if (!ALIAS_NAME_RX.test(cleaned)) {
+                return `/${tag} error -> Invalid alias "/${cleaned}". Use 1-24 chars: letters, digits, '-' or '_', starting with a letter.`;
+            }
+            const nextPrefixed = "/" + cleaned;
+            if (nextPrefixed === canon) {
+                return `/${tag} alias -> ${canon} is already the canonical command.`;
+            }
+            const owner = alias.findOwner(modId, nextPrefixed, env);
+            if (owner) {
+                return `/${tag} error -> Alias "${nextPrefixed}" is already claimed by "${owner}". Pick another alias.`;
+            }
+            if (store) store[modId] = [nextPrefixed];
+            if (typeof onSync === "function") onSync([nextPrefixed]);
+            const amPresent = Boolean(
+                typeof globalThis !== "undefined" &&
+                globalThis.AID &&
+                typeof globalThis.AID.register === "function"
+            );
+            return `/${tag} alias -> Active alias set to ${nextPrefixed} (canonical: ${canon}; AM synced: ${amPresent ? "Yes" : "No — standalone mode"}).`;
+        }
+    };
+
     return {
         cleanPlayerName,
         unwrapCommandInputWithActor,
@@ -3904,7 +4036,8 @@ var AID_STDIO_TIMESTAMP = "2027-01-02 04:27:19 UTC";
         commitModuleCommand,
         flushModuleContext,
         flushModuleOutput,
-        wrapContextLore
+        wrapContextLore,
+        alias
     };
 });
 // ============================================================================
@@ -4013,20 +4146,40 @@ function AutoCards(inHook, inText, inStop) {
     let cscpActive = false;
     let cscp = null;
     const isLifecycleHook = (inHook === "input" || inHook === "context" || inHook === "output");
+    const EC_CANONICAL_PREFIX = "/entity-cards";
+    const EC_DEFAULT_ALIASES = ["/ec", "/ac"];
+    const ecAliasApi = (typeof globalThis !== "undefined" && globalThis.AIDStdio && globalThis.AIDStdio.alias) ? globalThis.AIDStdio.alias : null;
+    const ecAliasEnv = { state: typeof state === "object" ? state : null, info: typeof info === "object" ? info : null, storyCards: typeof storyCards !== "undefined" ? storyCards : null };
+    const getEcAliases = () => ecAliasApi
+        ? ecAliasApi.getActiveAliases("entity-cards", EC_CANONICAL_PREFIX, EC_DEFAULT_ALIASES, ecAliasEnv)
+        : EC_DEFAULT_ALIASES.slice();
+    const buildEcTriggerPattern = () => {
+        const active = getEcAliases();
+        const parts = ["entity-cards"];
+        for (const a of active) {
+            const bare = String(a || "").replace(/^\//, "");
+            if (!bare) continue;
+            if (/^ec$/i.test(bare)) parts.push("e\\s*c");
+            else if (/^ac$/i.test(bare)) parts.push("a\\s*c");
+            else parts.push(bare.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+        }
+        return parts.sort((x, y) => y.length - x.length).join("|");
+    };
     try {
         cscp = typeof loadCSCP === "function" ? loadCSCP() : null;
         if (isLifecycleHook && cscp && typeof cscp.announce === "function") {
+            const ecAliases = getEcAliases();
             const cscpRes = cscp.announce({
                 name: "entity-cards",
                 displayName: "EntityCards",
                 version: typeof EC_BUILD_VERSION === "string" ? EC_BUILD_VERSION : "3.0.0",
                 provides: ["entity-cards"],
-                prefix: "/ec",
-                aliases: ["/ac"],
-                commands: ["/ec", "/ac"],
+                prefix: EC_CANONICAL_PREFIX,
+                aliases: ecAliases,
+                commands: [EC_CANONICAL_PREFIX, ...ecAliases],
                 configCards: ["Auto-Cards", "Entity Cards"],
                 description: "Autonomous story cards and named entity recognition for characters & lore",
-                helpSummary: "Autonomous story cards and lore generation (/ec <title>, /ec --scan, /ec --next)"
+                helpSummary: "Autonomous story cards and lore generation (/entity-cards, /ec <title>, /ec --scan)"
             }, { phase: inHook });
 
             if (cscpRes) {
@@ -4712,6 +4865,7 @@ description: {1 concise sentence narrative summary}
         info:    { short: "i", aliases: ["diag", "diagnostics", "debug", "sysinfo", "you"], type: "boolean" },
         on:      { aliases: ["enable"], type: "boolean" },
         off:     { aliases: ["disable"], type: "boolean" },
+        alias:   { type: "string", optionalArg: true },
         abort:   { short: "a", aliases: ["cancel", "stop"], type: "boolean" },
         scan:    { short: "s", aliases: ["check", "candidates", "list"], type: "boolean" },
         next:    { short: "n", aliases: ["generate-next"], type: "boolean" },
@@ -6268,16 +6422,17 @@ description: {1 concise sentence narrative summary}
                 delete state._aid_foreign_slash;
             }
             // AutoCards was called within the input modifier
-            const cmdText = (/\/\s*(?:A|E)\s*C/i.test(TEXT)) ? TEXT : text;
+            const ecCmdRx = new RegExp(`\\/\\s*(?:${buildEcTriggerPattern()})(?=\\s|[.?!:;]|$)`, "i");
+            const cmdText = ecCmdRx.test(TEXT) ? TEXT : text;
             if (AC.config.doAC && (AC.config.deleteAllAutoCards === false) && /CONFIRM\s*DELETE/i.test(TEXT)) {
                 CODOMAIN.initialize("CONFIRM DELETE -> Success!");
-            } else if (/\/\s*(?:A|E)\s*C/i.test(cmdText)) {
+            } else if (ecCmdRx.test(cmdText)) {
                 CODOMAIN.initialize(doPlayerCommands(cmdText));
             } else {
                 const rawSlashProbe = ((typeof TEXT === "string" && TEXT) ? TEXT : (typeof text === "string" ? text : "")).trim()
                     .replace(/^>\s*(?:You\s+(?:say,?\s*["“]?)?)?/i, "")
                     .replace(/["”.!?\s]+$/, "");
-                if (/^\/[a-z]/i.test(rawSlashProbe) && !/^\/\s*(?:e|a)\s*c(?:\s|$)/i.test(rawSlashProbe)) {
+                if (/^\/[a-z]/i.test(rawSlashProbe) && !ecCmdRx.test(rawSlashProbe)) {
                     if (typeof state === "object" && state) {
                         state._aid_foreign_slash = true;
                     }
@@ -11413,11 +11568,14 @@ description: {1 concise sentence narrative summary}
         let result = "";
         let isGetoptCommand = false;
         let isCardGenCommand = false;
-        const chunks = input.split(/(?=\/\s*(?:A|E)\s*C)/i);
+        const ecTriggerPat = buildEcTriggerPattern();
+        const ecSplitRx = new RegExp(`(?=\\/\\s*(?:${ecTriggerPat})(?=\\s|[.?!:;]|$))`, "i");
+        const ecPrefixRx = new RegExp(`^\\/\\s*(?:${ecTriggerPat})(?=\\s|[.?!:;]|$)`, "i");
+        const chunks = input.split(ecSplitRx);
         let cumulativeOffset = 0;
         for (let i = 0; i < chunks.length; i++) {
             const rawChunk = chunks[i];
-            const prefixPattern = /^\/\s*(?:A|E)\s*C/i;
+            const prefixPattern = ecPrefixRx;
             if (!prefixPattern.test(rawChunk)) {
                 cumulativeOffset += rawChunk.length;
                 continue;
@@ -11466,7 +11624,7 @@ description: {1 concise sentence narrative summary}
                 logEvent(`/${cmdPrefix} status`);
             } else {
                 const cli = parseCommandLine(requestTitle);
-                if (cli.flags.version || cli.flags.help || cli.flags.info || cli.flags.on || cli.flags.off || cli.flags.abort || cli.flags.scan || cli.flags.manual || cli.flags.auto || cli.flags.piggyback !== undefined || cli.flags.skipPe !== undefined || cli.flags.ooc !== undefined || cli.flags.trigger !== undefined || cli.flags.cardLang !== undefined || cli.flags.playerCards !== undefined || cli.flags.mode !== undefined || cli.flags.preset !== undefined || cli.flags.header !== undefined || cli.flags.redoAll || cli.flags.convertAll || (cli.flags.convert && cli.flags.all) || cli.flags.keys || (!cli.title && (cli.flags.entityType || cli.flags.redo || cli.flags.convert))) {
+                if (cli.flags.version || cli.flags.help || cli.flags.info || cli.flags.on || cli.flags.off || cli.flags.alias !== undefined || cli.flags.abort || cli.flags.scan || cli.flags.manual || cli.flags.auto || cli.flags.piggyback !== undefined || cli.flags.skipPe !== undefined || cli.flags.ooc !== undefined || cli.flags.trigger !== undefined || cli.flags.cardLang !== undefined || cli.flags.playerCards !== undefined || cli.flags.mode !== undefined || cli.flags.preset !== undefined || cli.flags.header !== undefined || cli.flags.redoAll || cli.flags.convertAll || (cli.flags.convert && cli.flags.all) || cli.flags.keys || (!cli.title && (cli.flags.entityType || cli.flags.redo || cli.flags.convert))) {
                     isGetoptCommand = true;
                 } else if (!cli.flags.next) {
                     isCardGenCommand = true;
@@ -11491,6 +11649,7 @@ description: {1 concise sentence narrative summary}
                             + `  /${cmdPrefix.toLowerCase()}                         Show current status (use --on / --off to toggle)\n`
                             + `  /${cmdPrefix.toLowerCase()} --on, --enable          Enable Entity-Cards / Auto-Cards\n`
                             + `  /${cmdPrefix.toLowerCase()} --off, --disable        Disable Entity-Cards (aborts active compression)\n`
+                            + `  /${cmdPrefix.toLowerCase()} --alias <name|reset>    Set runtime short alias (canonical /entity-cards stays active)\n`
                             + `  /${cmdPrefix.toLowerCase()} <Title> [-<type>] [-L <n>] Generate card (*word / (*nick) marks key)\n`
                             + `  /${cmdPrefix.toLowerCase()} <Title> / {Details}     Generate card with custom guidance\n`
                             + `  /${cmdPrefix.toLowerCase()} -s, --scan              Inspect ranked detected entity candidates (--check)\n`
@@ -11517,6 +11676,44 @@ description: {1 concise sentence narrative summary}
                         result += customHelp ? `/${cmdPrefix} help -> ${customHelp}\n\n` : defaultHelp;
                         logEvent(`/${cmdPrefix} help`);
                     }
+                } else if (cli.flags.alias !== undefined) {
+                    const rawAliasArg = typeof cli.flags.alias === "string" ? cli.flags.alias : (cli.title || "");
+                    if (ecAliasApi && typeof ecAliasApi.applyAliasCommand === "function") {
+                        result += ecAliasApi.applyAliasCommand({
+                            modId: "entity-cards",
+                            tag: cmdPrefix,
+                            canonicalPrefix: EC_CANONICAL_PREFIX,
+                            defaultAliases: EC_DEFAULT_ALIASES,
+                            rawAlias: rawAliasArg,
+                            env: ecAliasEnv,
+                            onSync: (nextAliases) => {
+                                const st = typeof state === "object" ? state : null;
+                                if (st && st._aid_modules && st._aid_modules["entity-cards"]) {
+                                    st._aid_modules["entity-cards"].aliases = nextAliases.slice();
+                                }
+                                if (typeof globalThis !== "undefined" && globalThis.AID_MODULES && globalThis.AID_MODULES["entity-cards"]) {
+                                    globalThis.AID_MODULES["entity-cards"].aliases = nextAliases.slice();
+                                }
+                                if (cscp && typeof cscp.announce === "function") {
+                                    cscp.announce({
+                                        name: "entity-cards",
+                                        displayName: "EntityCards",
+                                        version: typeof EC_BUILD_VERSION === "string" ? EC_BUILD_VERSION : "3.4.0",
+                                        provides: ["entity-cards"],
+                                        prefix: EC_CANONICAL_PREFIX,
+                                        aliases: nextAliases.slice(),
+                                        commands: [EC_CANONICAL_PREFIX, ...nextAliases],
+                                        configCards: ["Auto-Cards", "Entity Cards"],
+                                        description: "Autonomous story cards and named entity recognition for characters & lore",
+                                        helpSummary: "Autonomous story cards and lore generation (/entity-cards, /ec <title>, /ec --scan)"
+                                    }, { phase: "input" });
+                                }
+                            }
+                        }) + "\n\n";
+                    } else {
+                        result += `/${cmdPrefix} error -> AIDStdio.alias helper unavailable.\n\n`;
+                    }
+                    logEvent(`/${cmdPrefix} alias`);
                 } else if (cli.flags.on || cli.flags.off) {
                     const enable = Boolean(cli.flags.on && !cli.flags.off);
                     AC.config.doAC = enable;
