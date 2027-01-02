@@ -6,10 +6,10 @@
 //
 //                             USE THIS VERSION
 //
-//                        Entity Cards (Ver.3_3_0)
+//                        Entity Cards (Ver.3_3_1)
 //
-//   Build Generation: 2026-12-30 05:10:20 UTC
-//   Git Commit:       37edb8e
+//   Build Generation: 2027-01-02 04:27:58 UTC
+//   Git Commit:       49e84bc
 //   Submodules:       AID-Getopt: 14635c6
 //   Engine Flavor:    Entity-Cards (Standalone NER & Story Card Engine)
 //
@@ -26,7 +26,7 @@
 Auto-Cards / Entity Cards
 Originally made by LewdLeah on May 21, 2025
 Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Dungeon)
-- Build Generation: 2026-12-30 05:10:20 UTC
+- Build Generation: 2027-01-02 04:27:58 UTC
 - Engine Flavor: Entity-Cards (Standalone NER & Story Card Engine)
 - Named Entity Recognition (NER) and automatic story card typing (Person, Organization, Location, Event, Thing)
 - 4-letter MBTI psychological profiles for characters
@@ -38,9 +38,9 @@ Forked and expanded as "Entity Cards" by Randy Viosca (@Random_Variable on AI Du
 - Selectable operating mode: "entity" (Entity Cards) or "classic" (Classic Auto-Cards)
 */
 
-var EC_BUILD_VERSION = "3.3.0";
-var EC_BUILD_TIMESTAMP = "2026-12-30 05:10:20 UTC";
-var EC_BUILD_GIT_HASH = "37edb8e";
+var EC_BUILD_VERSION = "3.3.1";
+var EC_BUILD_TIMESTAMP = "2027-01-02 04:27:58 UTC";
+var EC_BUILD_GIT_HASH = "49e84bc";
 
 /**
  * Dynamic StoryCard DLL Bootstrapper for AI Dungeon.
@@ -1479,9 +1479,9 @@ registerECInteropAdapter({
 // ============================================================================
 // BEGIN BUNDLED AID-STDIO
 // ============================================================================
-var AID_STDIO_VERSION = "1.2.0";
-var AID_STDIO_GIT_HASH = "f9dac6c";
-var AID_STDIO_TIMESTAMP = "2026-12-30 05:09:57 UTC";
+var AID_STDIO_VERSION = "1.2.1";
+var AID_STDIO_GIT_HASH = "24b60d8";
+var AID_STDIO_TIMESTAMP = "2027-01-02 04:27:19 UTC";
 
 /**
  * AID-MP — Multiplayer Roster Discovery & Target Resolution for AI Dungeon
@@ -2629,6 +2629,189 @@ var AID_STDIO_TIMESTAMP = "2026-12-30 05:09:57 UTC";
         rt.warnings.length = 0;
     }
 
+    // ========================================================================
+    // SysDict Story Card Lifecycle Helpers (Shared by IE, Loca-LoLa, Tuners)
+    // ========================================================================
+
+    function normalizeCardMatchSlug(raw) {
+        return String(raw || "")
+            .replace(/^Dict(?:\s*Pack)?\s*:\s*/i, "")
+            .replace(/\s*\[(?:ON|OFF|Disabled|Active|Inactive)\]\s*$/i, "")
+            .trim()
+            .toLowerCase()
+            .replace(/[^a-z0-9._-]+/g, "-")
+            .replace(/^-+|-+$/g, "");
+    }
+
+    function toIdSlugSet(idOrAliases) {
+        const set = new Set();
+        const items = Array.isArray(idOrAliases) ? idOrAliases : [idOrAliases];
+        for (const item of items) {
+            const s = normalizeCardMatchSlug(item);
+            if (s) set.add(s);
+        }
+        return set;
+    }
+
+    function findPackCard(storyCards, idOrAliases) {
+        const cards = Array.isArray(storyCards) ? storyCards : getStoryCards({});
+        if (!Array.isArray(cards) || cards.length === 0) return null;
+        const targets = toIdSlugSet(idOrAliases);
+        if (targets.size === 0) return null;
+
+        for (const card of cards) {
+            if (!card || typeof card !== "object") continue;
+            if (String(card.type || "").trim().toLowerCase() !== "sysdict") continue;
+            const entryStr = String(card.entry || "");
+            const idMatch = entryStr.match(/^#?\s*id\s*:\s*(.+)$/im);
+            if (idMatch && idMatch[1] && targets.has(normalizeCardMatchSlug(idMatch[1]))) {
+                return card;
+            }
+            const titleSlug = normalizeCardMatchSlug(card.title || "");
+            if (titleSlug && targets.has(titleSlug)) {
+                return card;
+            }
+        }
+        return null;
+    }
+
+    function upsertNewPackCard(cards, pack, addFn) {
+        const title = String(pack.title || `Dict Pack: ${pack.id} [ON]`).trim();
+        const entry = String(pack.entry || "");
+        const description = String(pack.description || "");
+        const beforeLen = cards.length;
+        if (typeof addFn === "function") {
+            addFn("", entry, "SysDict", title, description);
+        }
+        if (cards.length === beforeLen) {
+            const created = { title, keys: "", entry, type: "SysDict", description };
+            cards.push(created);
+            return created;
+        }
+        return cards[cards.length - 1];
+    }
+
+    function seedPacks(packs, opts = {}) {
+        const cards = Array.isArray(opts.storyCards) ? opts.storyCards : getStoryCards(opts);
+        const list = Array.isArray(packs) ? packs : (packs ? [packs] : []);
+        const skipExisting = opts.skipExisting !== false;
+        const addFn = typeof opts.addStoryCard === "function"
+            ? opts.addStoryCard
+            : (typeof addStoryCard === "function"
+                ? addStoryCard
+                : (typeof globalThis !== "undefined" && typeof globalThis.addStoryCard === "function" ? globalThis.addStoryCard : null));
+
+        const ids = [];
+        let added = 0;
+        let skipped = 0;
+
+        if (!Array.isArray(cards)) {
+            return { added: 0, skipped: list.length, ids: [] };
+        }
+
+        for (const pack of list) {
+            if (!pack || typeof pack !== "object") continue;
+            const packId = normalizeCardMatchSlug(pack.id || pack.title || "");
+            const aliases = [packId, pack.title || ""];
+            if (Array.isArray(pack.aliases)) aliases.push(...pack.aliases);
+
+            if (skipExisting && findPackCard(cards, aliases)) {
+                skipped++;
+                continue;
+            }
+
+            upsertNewPackCard(cards, pack, addFn);
+            if (packId) ids.push(packId);
+            added++;
+        }
+
+        if (added > 0) {
+            clearCache();
+        }
+        return { added, skipped, ids };
+    }
+
+    function formatToggleTitle(title, enabled) {
+        const base = String(title || "Dict Pack")
+            .replace(/\s*\[(?:ON|OFF|Disabled|Active|Inactive)\]\s*$/i, "")
+            .trim();
+        return `${base} [${enabled ? "ON" : "OFF"}]`;
+    }
+
+    function setPackEnabled(storyCards, idOrAliases, enabled) {
+        const want = Boolean(enabled);
+        const card = findPackCard(storyCards, idOrAliases);
+        if (!card) {
+            return { found: false, changed: false, enabled: want, card: null };
+        }
+        const curTitle = String(card.title || "").trim();
+        const curEnabled = !DISABLED_TITLE_RX.test(curTitle);
+        const nextTitle = formatToggleTitle(curTitle, want);
+        const changed = curTitle !== nextTitle || curEnabled !== want;
+        if (changed) {
+            card.title = nextTitle;
+            clearCache();
+        }
+        return { found: true, changed, enabled: want, card };
+    }
+
+    function resetPack(storyCards, pack, opts = {}) {
+        const cards = Array.isArray(storyCards) ? storyCards : getStoryCards(opts);
+        if (!Array.isArray(cards) || !pack || typeof pack !== "object") {
+            return { action: "noop", card: null };
+        }
+        const aliases = [pack.id || "", pack.title || ""];
+        if (Array.isArray(pack.aliases)) aliases.push(...pack.aliases);
+        const existing = findPackCard(cards, aliases);
+        if (existing) {
+            existing.title = String(pack.title || formatToggleTitle(existing.title, true)).trim();
+            existing.keys = "";
+            existing.type = "SysDict";
+            existing.entry = String(pack.entry || "");
+            existing.description = String(pack.description || "");
+            clearCache();
+            return { action: "reset", card: existing };
+        }
+        const addFn = typeof opts.addStoryCard === "function"
+            ? opts.addStoryCard
+            : (typeof addStoryCard === "function"
+                ? addStoryCard
+                : (typeof globalThis !== "undefined" && typeof globalThis.addStoryCard === "function" ? globalThis.addStoryCard : null));
+        const created = upsertNewPackCard(cards, pack, addFn);
+        clearCache();
+        return { action: "seeded", card: created };
+    }
+
+    function getCatalogStatus(storyCards, catalog) {
+        const cards = Array.isArray(storyCards) ? storyCards : getStoryCards({});
+        const list = Array.isArray(catalog) ? catalog : [];
+        return list.map(pack => {
+            const aliases = [pack.id || "", pack.title || ""];
+            if (Array.isArray(pack.aliases)) aliases.push(...pack.aliases);
+            const card = findPackCard(cards, aliases);
+            const meta = {
+                id: normalizeCardMatchSlug(pack.id || pack.title || ""),
+                version: "1.0.0",
+                lang: pack.lang || "*",
+                priority: Number.isFinite(Number(pack.priority)) ? Number(pack.priority) : 50,
+                mode: "merge"
+            };
+            parseMetaLines(String(card ? card.entry : pack.entry || ""), meta);
+            let status = "unseeded";
+            if (card) {
+                status = DISABLED_TITLE_RX.test(String(card.title || "").trim()) ? "off" : "on";
+            }
+            return {
+                id: meta.id,
+                title: String(pack.title || (card ? card.title : meta.id)),
+                status,
+                priority: meta.priority,
+                lang: meta.lang,
+                card
+            };
+        });
+    }
+
     return {
         BUILTIN_COMMON_PACKS,
         escapeRegExp,
@@ -2645,7 +2828,12 @@ var AID_STDIO_TIMESTAMP = "2026-12-30 05:09:57 UTC";
         listPacks,
         explain,
         getWarnings,
-        clearCache
+        clearCache,
+        findPackCard,
+        seedPacks,
+        setPackEnabled,
+        resetPack,
+        getCatalogStatus
     };
 });
 
@@ -3429,7 +3617,20 @@ var AID_STDIO_TIMESTAMP = "2026-12-30 05:09:57 UTC";
 
     function beginModuleInput(modId, rawInput, env = {}) {
         const st = env.state || (typeof state === "object" ? state : null);
-        if (st && st._aid_fd) delete st._aid_fd;
+        const turnNum = env.info && Number.isInteger(env.info.actionCount) ? env.info.actionCount : -1;
+        if (st && st._aid_fd) {
+            const sameTurnClaimed = Boolean(
+                st._aid_fd.ownerMod &&
+                st._aid_fd.ownerMod !== modId &&
+                st._aid_fd.flushed &&
+                !st._aid_fd.flushed.context &&
+                !st._aid_fd.flushed.output &&
+                (turnNum < 0 || st._aid_fd.turn === turnNum)
+            );
+            if (!sameTurnClaimed) {
+                delete st._aid_fd;
+            }
+        }
 
         const roster = AIDMp ? AIDMp.discoverRoster({ info: env.info, storyCards: env.storyCards }) : { players: [], aliasToCanon: {}, groups: {}, isMultiplayer: false };
         const cscp = env.cscp || (typeof globalThis !== "undefined" ? globalThis.AID_CSCP : null);
@@ -4509,6 +4710,8 @@ description: {1 concise sentence narrative summary}
         version: { short: "v", type: "boolean" },
         help:    { short: "h", aliases: ["?"], type: "boolean" },
         info:    { short: "i", aliases: ["diag", "diagnostics", "debug", "sysinfo", "you"], type: "boolean" },
+        on:      { aliases: ["enable"], type: "boolean" },
+        off:     { aliases: ["disable"], type: "boolean" },
         abort:   { short: "a", aliases: ["cancel", "stop"], type: "boolean" },
         scan:    { short: "s", aliases: ["check", "candidates", "list"], type: "boolean" },
         next:    { short: "n", aliases: ["generate-next"], type: "boolean" },
@@ -6099,6 +6302,10 @@ description: {1 concise sentence narrative summary}
                 title: "Edit to enable \nAuto-Cards",
                 keys: getControlVariants().enable.keys,
             });
+            const preUserCfgCard = storyCards.find(c => c && typeof c === "object"
+                && c.type === SYS_CONFIG_TYPE
+                && /^Auto-Cards\s*\[(?:ON|OFF)\]\s*$/i.test(String(c.title || "").trim()));
+            const preUserCfgTitle = preUserCfgCard ? String(preUserCfgCard.title || "").trim() : "";
             const configureCard = getSingletonCard(true, configureCardTemplate, legacyEnableTemplate);
             banTitle("Auto-Cards");
             banTitle("Entity Cards");
@@ -6167,6 +6374,20 @@ description: {1 concise sentence narrative summary}
                     return;
                 }
             }
+            const rawCfgTitleNow = preUserCfgTitle || String(configureCard.title || "").trim();
+            const cfgTitleWantsOff = /\[\s*off\s*\]\s*$/i.test(rawCfgTitleNow);
+            const cfgTitleWantsOn = /\[\s*on\s*\]\s*$/i.test(rawCfgTitleNow);
+            if (configureCard.entry === configureCardTemplate.entry && AC.signal.forceToggle === null) {
+                if (cfgTitleWantsOff && AC.config.doAC === true) {
+                    AC.config.doAC = false;
+                    deactivateOCTaskCard();
+                    resetCompressionProperties();
+                    notify("Disabled! Auto-Cards is now [OFF] (card preserved)");
+                } else if (cfgTitleWantsOn && AC.config.doAC === false) {
+                    AC.config.doAC = true;
+                    notify("Enabled! Auto-Cards is now [ON]");
+                }
+            }
             if (configureCard.entry !== configureCardTemplate.entry) {
                 const oldConfig = {};
                 const settings = O.f((function() {
@@ -6191,9 +6412,20 @@ description: {1 concise sentence narrative summary}
                 })());
                 O.f(oldConfig);
                 if (typeof settings.enableautocards === "boolean" && (AC.signal.forceToggle === null)) {
-                    if (settings.enableautocards !== AC.config.doAC) {
+                    if (cfgTitleWantsOff && AC.config.doAC === true && settings.enableautocards === true) {
+                        AC.config.doAC = false;
+                        deactivateOCTaskCard();
+                        resetCompressionProperties();
+                        notify("Disabled! Auto-Cards is now [OFF] (card preserved)");
+                    } else if (cfgTitleWantsOn && AC.config.doAC === false && settings.enableautocards === false) {
+                        AC.config.doAC = true;
+                        notify("Enabled! Auto-Cards is now [ON]");
+                    } else if (settings.enableautocards !== AC.config.doAC) {
                         AC.config.doAC = settings.enableautocards;
-                        if (!AC.config.doAC) deactivateOCTaskCard();
+                        if (!AC.config.doAC) {
+                            deactivateOCTaskCard();
+                            resetCompressionProperties();
+                        }
                         notify(AC.config.doAC
                             ? "Enabled! Auto-Cards is now [ON]"
                             : "Disabled! Auto-Cards is now [OFF] (card preserved)");
@@ -6201,6 +6433,7 @@ description: {1 concise sentence narrative summary}
                 } else if ((settings.disableautocards === true) && (AC.signal.forceToggle !== true) && AC.config.doAC) {
                     AC.config.doAC = false;
                     deactivateOCTaskCard();
+                    resetCompressionProperties();
                     notify("Disabled! Auto-Cards is now [OFF] (card preserved)");
                 }
                 if (typeof settings.cardcreationtrigger === "string") {
@@ -6557,6 +6790,7 @@ description: {1 concise sentence narrative summary}
             } else if (AC.signal.forceToggle === false && AC.config.doAC) {
                 AC.config.doAC = false;
                 deactivateOCTaskCard();
+                resetCompressionProperties();
                 notify("Disabled! Auto-Cards is now [OFF] (card preserved)");
             }
             AC.signal.forceToggle = null;
@@ -7220,6 +7454,16 @@ description: {1 concise sentence narrative summary}
                 card.keys = buildKeys(card.keys.replaceAll(" " + surname, ""), newKey);
                 Internal.getUsedTitles();
                 function exceedsMemoryLimit() {
+                    if (!/{\s*updates?\s*:\s*true\s*,\s*limits?\s*:[\s\S]*?}/i.test(String(card.description || ""))) {
+                        return false;
+                    }
+                    const thm = unwrappedEntry.match(titleHeaderMatcher);
+                    if (thm && thm[1] && typeof state === "object" && state && state._ac_comp_cooldowns) {
+                        const cdKey = thm[1].trim().toLowerCase();
+                        if (getTurn() < (state._ac_comp_cooldowns[cdKey] || 0)) {
+                            return false;
+                        }
+                    }
                     return ((function() {
                         const memoryLimitMatch = card.description.match(/limits?\s*:\s*(\d+)\s*}/i);
                         if (memoryLimitMatch) {
@@ -8241,18 +8485,28 @@ description: {1 concise sentence narrative summary}
                         // Condense consecutive whitespace
                         .replace(/\s+/g, " ")
                     );
-                    if ((AC.compression.oldMemoryBank.length - 1) <= AC.compression.lastConstructIndex) {
-                        // Terminate this compression cycle; the memory construct cannot grow any further
-                        AC.compression.newMemoryBank.push(newMemory);
+                    const badStreak = (typeof state === "object" && state && Number.isInteger(state._ac_comp_bad_streak))
+                        ? state._ac_comp_bad_streak
+                        : 0;
+                    if (((AC.compression.oldMemoryBank.length - 1) <= AC.compression.lastConstructIndex)
+                        || (AC.compression.completed >= 12)
+                        || (badStreak >= 2)) {
+                        // Terminate this compression cycle cleanly (final chunk or retry cap hit)
+                        if (newMemory.trim() !== "") {
+                            AC.compression.newMemoryBank.push(newMemory);
+                        }
+                        if (typeof state === "object" && state) state._ac_comp_bad_streak = 0;
                         return 0;
                     } else if ((newMemory.trim() !== "") && (newMemory.length < buildMemoryConstruct().length)) {
                         // Good output, preserve and then proceed onwards
                         AC.compression.oldMemoryBank.splice(0, AC.compression.lastConstructIndex + 1);
                         AC.compression.lastConstructIndex = -1;
                         AC.compression.newMemoryBank.push(newMemory);
+                        if (typeof state === "object" && state) state._ac_comp_bad_streak = 0;
                     } else {
-                        // Bad output, discard and then try again
+                        // Bad output, discard and try again (bounded by retry cap above)
                         AC.compression.responseEstimate += 200;
+                        if (typeof state === "object" && state) state._ac_comp_bad_streak = badStreak + 1;
                     }
                     return boundInteger(1, joinMemoryBank(AC.compression.oldMemoryBank).length) / AC.compression.responseEstimate;
                 })();
@@ -8269,10 +8523,28 @@ description: {1 concise sentence narrative summary}
                             /(?<={\s*updates?\s*:[\s\S]*?,\s*limits?\s*:[\s\S]*?})[\s\S]*$/i
                         );
                         if (memoryHeaderMatch) {
-                            // Update the card memory bank
-                            notify("Memories for \"" + AC.compression.vanityTitle + "\" were successfully summarized!");
+                            // Apply FIFO fallback trim if still over limit, and set per-card cooldown to prevent compression loops
+                            const limitMatch = card.description.match(/limits?\s*:\s*(\d+)\s*}/i);
+                            const cardLimit = limitMatch
+                                ? validateMemoryLimit(parseInt(limitMatch[1], 10))
+                                : AC.config.defaultMemoryLimit;
+                            const finalBank = AC.compression.newMemoryBank.filter(Boolean);
+                            let joined = finalBank.length > 0 ? joinMemoryBank(finalBank) : "";
+                            let trimmedCount = 0;
+                            while (finalBank.length > 1 && joined.length > cardLimit) {
+                                finalBank.shift();
+                                trimmedCount++;
+                                joined = joinMemoryBank(finalBank);
+                            }
+                            if (joined.length > cardLimit || trimmedCount > 0) {
+                                if (typeof state === "object" && state) {
+                                    state._ac_comp_cooldowns ??= {};
+                                    state._ac_comp_cooldowns[String(AC.compression.titleKey || "").toLowerCase()] = getTurn() + 15;
+                                }
+                            }
+                            notify("Memories for \"" + AC.compression.vanityTitle + "\" were successfully summarized!" + (trimmedCount > 0 ? ` (trimmed ${trimmedCount} oldest)` : ""));
                             card.description = card.description.replace(memoryHeaderMatch[0], (
-                                "\n" + joinMemoryBank(AC.compression.newMemoryBank)
+                                joined ? ("\n" + joined) : ""
                             ));
                         } else {
                             notify(
@@ -8280,6 +8552,7 @@ description: {1 concise sentence narrative summary}
                             );
                         }
                     }
+                    if (typeof state === "object" && state) state._ac_comp_bad_streak = 0;
                     resetCompressionProperties();
                 } else if (AC.compression.completed === 1) {
                     notify("Summarizing excess memories for \"" + AC.compression.vanityTitle + "\"");
@@ -9455,6 +9728,14 @@ description: {1 concise sentence narrative summary}
             }
             request.isManual = true;
             if (preserveOriginal) {
+                const origTypeRaw = String(oldCard.type || "").trim();
+                const origTypeLower = origTypeRaw.toLowerCase();
+                const isKnownEntityGroup = /^(?:person|location|organization|thing|event|entity|auto-cards|default|other|character|npc|place|city|faction|guild|item|object)$/i.test(origTypeLower)
+                    || Boolean(origTypeLower && Object.prototype.hasOwnProperty.call(TYPE_ALIAS_MAP, origTypeLower));
+                if (origTypeRaw && !isKnownEntityGroup && !request.entityType) {
+                    // Preserve custom non-entity groups (e.g., Relationships, Lore, Quests) on the newly converted card
+                    request.entityType = origTypeRaw;
+                }
                 const commentSpec = splitTitleComment(oldCard.title || request.title);
                 const keySpec = extractKeyFocusSpec(commentSpec.baseTitle);
                 const cleanConvBase = normalizeManualTitle(keySpec.cleanTitle).newTitle
@@ -9474,14 +9755,23 @@ description: {1 concise sentence narrative summary}
                 if (!Internal.generateCard(request, [cleanConvBase, convKeys], true)) {
                     return false;
                 }
-                // Archive original card in-place as "Orig: <oldTitle>" with triggers moved to Notes
+                // Archive original card into collapsible "Archive" group as "Orig: <oldTitle>" with orig_type/triggers saved in Notes
                 if (card && typeof card === "object") {
                     const origKeys = String(card.keys || "").trim();
-                    if (origKeys && !/\{triggers\s*:/i.test(String(card.description || ""))) {
-                        const prevDesc = String(card.description || "").trim();
-                        card.description = prevDesc ? `{triggers: ${origKeys}}\n\n${prevDesc}` : `{triggers: ${origKeys}}`;
+                    const prevDesc = String(card.description || "").trim();
+                    const metaTags = [];
+                    if (origTypeRaw && origTypeLower !== "archive" && !/\{orig_type\s*:/i.test(prevDesc)) {
+                        metaTags.push(`{orig_type: ${origTypeRaw}}`);
+                    }
+                    if (origKeys && !/\{triggers\s*:/i.test(prevDesc)) {
+                        metaTags.push(`{triggers: ${origKeys}}`);
+                    }
+                    if (metaTags.length > 0) {
+                        const metaTag = metaTags.join(" ");
+                        card.description = prevDesc ? `${metaTag}\n\n${prevDesc}` : metaTag;
                     }
                     card.keys = "";
+                    card.type = "Archive";
                     if (!/^Orig:\s*/i.test(String(card.title || ""))) {
                         card.title = `Orig: ${String(card.title || "").trim()}`;
                     }
@@ -11114,7 +11404,7 @@ description: {1 concise sentence narrative summary}
     function isNonConvertibleSystemCard(card) {
         if (!card || typeof card !== "object") return true;
         if (card.type === SYS_CONFIG_TYPE || card.type === SYS_TASK_TYPE || card.type === SYS_DICT_TYPE) return true;
-        if (/^(?:Test|System|Sys|SysDict|Config|Debug|Task)$/i.test(String(card.type || "").trim())) return true;
+        if (/^(?:Test|System|Sys|SysDict|Config|Debug|Task|Archive)$/i.test(String(card.type || "").trim())) return true;
         if (/^Orig:\s*/i.test(String(card.title || "").trim())) return true;
         if (isProtectedInteropCard(card)) return true;
         return false;
@@ -11169,14 +11459,14 @@ description: {1 concise sentence narrative summary}
                 .filter(requestArg => (requestArg !== ""))
             );
             if (!requestTitle) {
-                // Request with no args
-                isCardGenCommand = true;
-                AC.generation.cooldown = 0;
-                result += `/${cmdPrefix} -> Card generation triggered!\n\n`;
-                logEvent(`/${cmdPrefix}`);
+                // Bare /ec shows safe status summary (no blind ON/OFF toggle)
+                isGetoptCommand = true;
+                const statusLabel = AC.config.doAC ? "Enabled [ON]" : "Disabled [OFF]";
+                result += `/${cmdPrefix} -> Status: ${statusLabel} | Mode: ${AC.config.operatingMode} | Trigger: ${AC.config.cardCreationTrigger}. Use /${cmdPrefix.toLowerCase()} --on, --off, or -h for help.\n\n`;
+                logEvent(`/${cmdPrefix} status`);
             } else {
                 const cli = parseCommandLine(requestTitle);
-                if (cli.flags.version || cli.flags.help || cli.flags.info || cli.flags.abort || cli.flags.scan || cli.flags.manual || cli.flags.auto || cli.flags.piggyback !== undefined || cli.flags.skipPe !== undefined || cli.flags.ooc !== undefined || cli.flags.trigger !== undefined || cli.flags.cardLang !== undefined || cli.flags.playerCards !== undefined || cli.flags.mode !== undefined || cli.flags.preset !== undefined || cli.flags.header !== undefined || cli.flags.redoAll || cli.flags.convertAll || (cli.flags.convert && cli.flags.all) || cli.flags.keys || (!cli.title && (cli.flags.entityType || cli.flags.redo || cli.flags.convert))) {
+                if (cli.flags.version || cli.flags.help || cli.flags.info || cli.flags.on || cli.flags.off || cli.flags.abort || cli.flags.scan || cli.flags.manual || cli.flags.auto || cli.flags.piggyback !== undefined || cli.flags.skipPe !== undefined || cli.flags.ooc !== undefined || cli.flags.trigger !== undefined || cli.flags.cardLang !== undefined || cli.flags.playerCards !== undefined || cli.flags.mode !== undefined || cli.flags.preset !== undefined || cli.flags.header !== undefined || cli.flags.redoAll || cli.flags.convertAll || (cli.flags.convert && cli.flags.all) || cli.flags.keys || (!cli.title && (cli.flags.entityType || cli.flags.redo || cli.flags.convert))) {
                     isGetoptCommand = true;
                 } else if (!cli.flags.next) {
                     isCardGenCommand = true;
@@ -11198,7 +11488,9 @@ description: {1 concise sentence narrative summary}
                     }
                     if (cli.flags.help) {
                         const defaultHelp = `/${cmdPrefix} help -> Entity Cards Commands:\n`
-                            + `  /${cmdPrefix.toLowerCase()}                         Trigger card generation for recent titles\n`
+                            + `  /${cmdPrefix.toLowerCase()}                         Show current status (use --on / --off to toggle)\n`
+                            + `  /${cmdPrefix.toLowerCase()} --on, --enable          Enable Entity-Cards / Auto-Cards\n`
+                            + `  /${cmdPrefix.toLowerCase()} --off, --disable        Disable Entity-Cards (aborts active compression)\n`
                             + `  /${cmdPrefix.toLowerCase()} <Title> [-<type>] [-L <n>] Generate card (*word / (*nick) marks key)\n`
                             + `  /${cmdPrefix.toLowerCase()} <Title> / {Details}     Generate card with custom guidance\n`
                             + `  /${cmdPrefix.toLowerCase()} -s, --scan              Inspect ranked detected entity candidates (--check)\n`
@@ -11225,6 +11517,32 @@ description: {1 concise sentence narrative summary}
                         result += customHelp ? `/${cmdPrefix} help -> ${customHelp}\n\n` : defaultHelp;
                         logEvent(`/${cmdPrefix} help`);
                     }
+                } else if (cli.flags.on || cli.flags.off) {
+                    const enable = Boolean(cli.flags.on && !cli.flags.off);
+                    AC.config.doAC = enable;
+                    AC.signal.forceToggle = null;
+                    if (!enable) {
+                        deactivateOCTaskCard();
+                        resetCompressionProperties();
+                    }
+                    const cfgCard = Array.isArray(storyCards)
+                        ? storyCards.find(c => c && typeof c === "object"
+                            && c.type === SYS_CONFIG_TYPE
+                            && /^Auto-Cards\s*\[(?:ON|OFF)\]\s*$/i.test(String(c.title || "").trim()))
+                        : null;
+                    if (cfgCard) {
+                        cfgCard.title = enable ? "Auto-Cards [ON]" : "Auto-Cards [OFF]";
+                        if (typeof cfgCard.entry === "string") {
+                            cfgCard.entry = cfgCard.entry.replace(
+                                />\s*Enable\s+Auto-Cards\s*:\s*\S+/i,
+                                `> Enable Auto-Cards: ${enable}`
+                            );
+                        }
+                    }
+                    result += enable
+                        ? `/${cmdPrefix} on -> Entity-Cards is now [ON].\n\n`
+                        : `/${cmdPrefix} off -> Entity-Cards is now [OFF].\n\n`;
+                    logEvent(`/${cmdPrefix} ${enable ? "on" : "off"}`);
                 } else if (cli.flags.info) {
                     const inf = (typeof info === "object" && info) ? info : {};
                     const cards = Array.isArray(storyCards) ? storyCards : [];

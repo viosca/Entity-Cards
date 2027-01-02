@@ -1344,6 +1344,159 @@ atmosphere: Perpetual neon haze blankets the lower wards.`);
     console.log("   ✔ Test 22 passed: Permissive titles, (*nick1, nick2, *nick3), *\"Big John\", Orig: guard, & --ooc verified");
 }
 
+// =====================================================================
+// Test 23: Compression loop guard, {updates: false}, [OFF] title toggle, Archive & custom group preservation
+// =====================================================================
+{
+    const { sandbox, callHook } = createEnv();
+    callHook("context", "Opening scene.");
+    const acCfg = sandbox.storyCards.find(c => c.type === "SysConfig" && c.title.startsWith("Auto-Cards"));
+    assert(acCfg, "Expected Auto-Cards SysConfig card");
+
+    // 1. Bare /ec reports status without toggling; --disable / --enable / --off / --on control state explicitly
+    const bareOn = callHook("input", "/ec") + "\n" + callHook("output", "");
+    assert(bareOn.includes("Status: Enabled [ON]"), `Expected bare /ec status [ON], got: ${bareOn}`);
+    assert.strictEqual(sandbox.state.AutoCards.config.doAC, true, "Bare /ec must NOT toggle EC OFF");
+    const offCliOut = callHook("input", "/ec --disable") + "\n" + callHook("output", "");
+    assert(offCliOut.includes("Entity-Cards is now [OFF]"), `Expected /ec --disable confirmation, got: ${offCliOut}`);
+    assert.strictEqual(sandbox.state.AutoCards.config.doAC, false, "Expected EC disabled after /ec --disable");
+    const bareOff = callHook("input", "/ec") + "\n" + callHook("output", "");
+    assert(bareOff.includes("Status: Disabled [OFF]"), `Expected bare /ec status [OFF], got: ${bareOff}`);
+    assert.strictEqual(sandbox.state.AutoCards.config.doAC, false, "Bare /ec must NOT toggle EC ON");
+    const onOut = callHook("input", "/ec --enable") + "\n" + callHook("output", "");
+    assert(onOut.includes("Entity-Cards is now [ON]"), `Expected /ec --enable confirmation, got: ${onOut}`);
+    assert.strictEqual(sandbox.state.AutoCards.config.doAC, true, "Expected EC enabled after /ec --enable");
+    const frozenNotes = "{updates: false, limit: 1750}\n- " + "Old memory detail about the harbor warehouse. ".repeat(50).trim();
+    sandbox.storyCards.push({
+        type: "Location",
+        title: "Old Dock",
+        keys: "old dock",
+        entry: "{title: Old Dock}\nA weathered wooden pier.",
+        description: frozenNotes
+    });
+    // 2. Oversized compression output gets FIFO-trimmed + cooldown-guarded (no infinite loop)
+    // Note: validateMemoryLimit clamps limit to 1750..9900, so fixture memories exceed 1750 chars
+    const bigMemCard = {
+        type: "Person",
+        title: "Garrick",
+        keys: "garrick",
+        entry: "{title: Garrick}\nA stubborn blacksmith.",
+        description: "{updates: true, limit: 1750}\n- " + [
+            "Alpha first memory about forging iron blades at the north gate before winter arrived. ".repeat(10).trim(),
+            "Beta second memory about arguing with the captain over steel prices and river barge delays. ".repeat(10).trim(),
+            "Gamma third memory about repairing the watchtower hinge while sparks drifted across the yard. ".repeat(10).trim()
+        ].join("\n- ")
+    };
+    sandbox.storyCards.push(bigMemCard);
+    sandbox.info.actionCount = 3;
+    callHook("context", "Recent Story:\nWe walk past the Old Dock while Garrick hammers iron.");
+    assert.strictEqual(sandbox.state.AutoCards.compression.titleKey, "garrick",
+        "{updates: false} Old Dock must be skipped AND Garrick must start compression");
+    // Simulate LLM returning a non-shrunk summary exceeding limit (1750 chars)
+    sandbox.state.AutoCards.compression.lastConstructIndex = sandbox.state.AutoCards.compression.oldMemoryBank.length - 1;
+    const oversizedSummary = "Garrick still remembers forging blades at the north gate and arguing with the captain over iron prices while waiting for the delayed supply caravan to arrive before winter storms shut down the mountain pass. ".repeat(10).trim();
+    callHook("output", oversizedSummary);
+    assert.strictEqual(sandbox.state.AutoCards.compression.titleKey, "", "Compression must finish cleanly");
+    assert(sandbox.state._ac_comp_cooldowns && sandbox.state._ac_comp_cooldowns.garrick > 3, "Expected per-card compression cooldown set");
+    // Next turn must NOT immediately re-enter compression loop
+    sandbox.info.actionCount = 4;
+    callHook("context", "Recent Story:\nGarrick checks the furnace.");
+    assert.strictEqual(sandbox.state.AutoCards.compression.titleKey, "", "Cooldown must prevent immediate compression re-loop");
+
+    // 3. Auto-Cards [OFF] title toggle disables EC & aborts pending compression
+    sandbox.state.AutoCards.compression.titleKey = "garrick";
+    sandbox.state.AutoCards.compression.vanityTitle = "Garrick";
+    acCfg.title = "Auto-Cards [OFF]";
+    sandbox.info.actionCount = 5;
+    callHook("context", "Recent Story:\nQuiet turn.");
+    assert.strictEqual(sandbox.state.AutoCards.config.doAC, false, "Renaming title to [OFF] must disable EC");
+    assert.strictEqual(sandbox.state.AutoCards.compression.titleKey, "", "Disabling EC must abort pending compression");
+    assert.strictEqual(acCfg.title, "Auto-Cards [OFF]");
+
+    // Re-enable via title toggle [ON]
+    acCfg.title = "Auto-Cards [ON]";
+    sandbox.info.actionCount = 6;
+    callHook("context", "Recent Story:\nAnother turn.");
+    assert.strictEqual(sandbox.state.AutoCards.config.doAC, true, "Renaming title to [ON] must re-enable EC");
+
+    // 4. Converting a custom non-entity group ("Relationships") archives Orig: into "Archive" and keeps new card in "Relationships"
+    sandbox.storyCards.push({
+        type: "Relationships",
+        title: "Alice x Bob",
+        keys: "alice, bob",
+        entry: "Close rivals who slowly trust each other.",
+        description: "Met at the academy."
+    });
+    sandbox.info.actionCount = 7;
+    const convRel = callHook("input", '/ec -c "Alice x Bob" -N') + "\n" + callHook("output", "");
+    assert(convRel.includes("/EC convert {Alice x Bob} -> Success!"), `Expected custom group convert to succeed, got: ${convRel}`);
+    const origRel = sandbox.storyCards.find(c => c.title === "Orig: Alice x Bob");
+    assert(origRel, "Expected Orig: Alice x Bob backup card");
+    assert.strictEqual(origRel.type, "Archive", "Expected original archived under type 'Archive'");
+    assert.strictEqual(origRel.keys, "", "Expected archived original keys cleared");
+    assert(origRel.description.includes("{orig_type: Relationships}"), `Expected orig_type saved in Notes, got: ${origRel.description}`);
+    assert(origRel.description.includes("{triggers: alice, bob}"), `Expected triggers saved in Notes, got: ${origRel.description}`);
+    const pendingRel = sandbox.state.AutoCards.generation.pending.find(p => p.title === "Alice x Bob");
+    assert(pendingRel && pendingRel.type === "Relationships",
+        `Expected converted card kept in custom group 'Relationships', got: ${JSON.stringify(pendingRel)}`);
+
+    console.log("   ✔ Test 23 passed: Compression loop guard, {updates: false}, [OFF] title toggle, Archive & custom group preservation verified");
+}
+
+// =====================================================================
+// Test 24: Memory limit clamping (1750..9900), Archive immunity, & --on/--off idempotency
+// =====================================================================
+{
+    const { sandbox, callHook } = createEnv({
+        storyCards: [
+            {
+                type: "Archive",
+                title: "Orig: Archived Person",
+                keys: "",
+                entry: "An archived character entry that must never be re-converted or updated.",
+                description: "{orig_type: person} {triggers: archived, person}"
+            }
+        ],
+        history: [{ text: "The archived person is mentioned in passing.", type: "story" }]
+    });
+
+    callHook("input", "/ec --on");
+    callHook("output", "");
+    callHook("context", "Init", false);
+    const AC = sandbox.AutoCards();
+
+    // 1. Card memory bank preferred length clamps <1750 -> 1750 and >9900 -> 9900 via Configure Auto-Cards
+    const cfgCard = sandbox.storyCards.find(c => c.type === "SysConfig" && /Auto-Cards/i.test(c.title));
+    assert(cfgCard, "Expected Configure Auto-Cards SysConfig card");
+    cfgCard.entry = cfgCard.entry.replace(/(>\s*Card memory bank preferred length:\s*)\d+/i, "$1200");
+    sandbox.info.actionCount = 2;
+    callHook("context", "Story", false);
+    assert.strictEqual(sandbox.state.AutoCards.config.defaultMemoryLimit, 1750, "Expected memory limit <1750 clamped to 1750");
+    cfgCard.entry = cfgCard.entry.replace(/(>\s*Card memory bank preferred length:\s*)\d+/i, "$125000");
+    sandbox.info.actionCount = 3;
+    callHook("context", "Story", false);
+    assert.strictEqual(sandbox.state.AutoCards.config.defaultMemoryLimit, 9900, "Expected memory limit >9900 clamped to 9900");
+
+    // 2. Archive card is immune to --convert-all
+    sandbox.info.actionCount = 4;
+    const convAll = callHook("input", "/ec --convert-all") + "\n" + callHook("output", "");
+    assert(convAll.includes("There were no non-EC cards to convert"), `Archive card must be skipped by --convert-all, got: ${convAll}`);
+
+    // 3. --off/--disable and --on/--enable idempotency
+    sandbox.info.actionCount = 5;
+    const off1 = callHook("input", "/ec --off") + "\n" + callHook("output", "");
+    const off2 = callHook("input", "/ec --disable") + "\n" + callHook("output", "");
+    assert(off1.includes("[OFF]") && off2.includes("[OFF]"), "Repeated --off/--disable must remain [OFF] cleanly");
+    assert.strictEqual(sandbox.state.AutoCards.config.doAC, false);
+    sandbox.info.actionCount = 6;
+    const on1 = callHook("input", "/ec --on") + "\n" + callHook("output", "");
+    const on2 = callHook("input", "/ec --enable") + "\n" + callHook("output", "");
+    assert(on1.includes("[ON]") && on2.includes("[ON]"), "Repeated --on/--enable must remain [ON] cleanly");
+    assert.strictEqual(sandbox.state.AutoCards.config.doAC, true);
+
+    console.log("   ✔ Test 24 passed: Memory limit clamping, Archive immunity, & --on/--off idempotency verified");
+}
+
 console.log("\n==================================================================");
-console.log("  🎉 ALL 22 ENTITY-CARDS CONTENT & SYSCONFIG TESTS PASSED (100%)");
+console.log("  🎉 ALL 24 ENTITY-CARDS CONTENT & SYSCONFIG TESTS PASSED (100%)");
 console.log("==================================================================\n");
